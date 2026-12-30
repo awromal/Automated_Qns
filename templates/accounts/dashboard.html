@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+
+{% block title %}{{ page_title }} — AUQPG System{% endblock %}
+
+{% block content %}
+<div class="container py-4 py-md-5">
+  <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-3 mb-4">
+    <div>
+      <span class="role-badge mb-2">{{ role_badge }}</span>
+      <h1 class="h2 mb-1">{{ page_title }}</h1>
+      <p class="text-secondary mb-0">
+        Signed in as <strong>{{ user.get_display_name }}</strong> ({{ user.username }}).
+      </p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      {% if show_question_actions %}
+        <a href="{% url 'qpaper:generate_paper' %}" class="btn-primary-app">Generate Paper</a>
+        <a href="{% url 'qpaper:upload_paper' %}" class="btn-outline-app">Upload PDF</a>
+        <a href="{% url 'qpaper:bank' %}" class="btn-outline-app">Question Bank</a>
+        <a href="{% url 'qpaper:paper_list' %}" class="btn-outline-app">Saved Papers</a>
+      {% endif %}
+      <a href="{% url 'accounts:change_password' %}" class="btn-outline-app">Change Password</a>
+      {% if user.is_superuser %}
+        <a href="/django-admin/" class="btn-primary-app">Django Admin (Seed/Setup)</a>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Live Academic Counts -->
+  <section aria-label="Academic database summary" class="mb-4">
+    <div class="row g-3">
+      <div class="col-6 col-lg-3">
+        <div class="surface-card stat-card h-100">
+          <div class="stat-label">Departments</div>
+          <div class="stat-value">{{ stats.department_count }}</div>
+        </div>
+      </div>
+      <div class="col-6 col-lg-3">
+        <div class="surface-card stat-card h-100">
+          <div class="stat-label">Courses</div>
+          <div class="stat-value">{{ stats.course_count }}</div>
+        </div>
+      </div>
+      <div class="col-6 col-lg-3">
+        <div class="surface-card stat-card h-100">
+          <div class="stat-label">Subjects</div>
+          <div class="stat-value">{{ stats.subject_count }}</div>
+        </div>
+      </div>
+      <div class="col-6 col-lg-3">
+        <div class="surface-card stat-card h-100">
+          <div class="stat-label">Syllabus Units</div>
+          <div class="stat-value">{{ stats.syllabus_count }}</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="row g-4">
+    <!-- Seeded Subjects Preview -->
+    <div class="col-12 col-lg-7">
+      <section class="surface-card p-4 h-100" aria-labelledby="subjects-heading">
+        <h2 id="subjects-heading" class="h5 mb-3">Available Subjects</h2>
+        {% if subjects %}
+          <div class="table-responsive">
+            <table class="table table-app align-middle">
+              <thead>
+                <tr>
+                  <th scope="col">Code</th>
+                  <th scope="col">Subject</th>
+                  <th scope="col">Course</th>
+                  <th scope="col" class="text-end">Sem</th>
+                  <th scope="col" class="text-end">Units</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for subject in subjects %}
+                  <tr>
+                    <td class="tabular-nums fw-semibold">{{ subject.code }}</td>
+                    <td>{{ subject.name }}</td>
+                    <td>{{ subject.course.code }}</td>
+                    <td class="text-end tabular-nums">{{ subject.semester }}</td>
+                    <td class="text-end tabular-nums">{{ subject.total_units }}</td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% else %}
+          <p class="text-secondary mb-0">
+            No subjects loaded yet. Run <code>python manage.py seed_phase1</code> to add sample BCA subjects.
+          </p>
+        {% endif %}
+      </section>
+    </div>
+
+    <!-- Upcoming PDF Modules for This Role -->
+    <div class="col-12 col-lg-5">
+      <section class="surface-card p-4 h-100" aria-labelledby="modules-heading">
+        <h2 id="modules-heading" class="h5 mb-3">Role Modules Roadmap</h2>
+        <ul class="list-group list-group-flush">
+          {% for title, phase, state in planned_modules %}
+            <li class="list-group-item bg-transparent px-0 d-flex justify-content-between align-items-center gap-2 dashboard-list-item">
+              <span>{{ title }}</span>
+              <span class="phase-badge {% if state == 'done' %}phase-badge--done{% elif state == 'next' %}phase-badge--next{% else %}phase-badge--pending{% endif %}">
+                {{ phase }}
+              </span>
+            </li>
+          {% endfor %}
+        </ul>
+      </section>
+    </div>
+  </div>
+</div>
+{% endblock %}

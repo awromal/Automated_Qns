@@ -1,0 +1,229 @@
+"""Forms for uploading old question paper PDFs and managing questions."""
+from django import forms
+
+from academics.models import Subject
+
+from .models import OldQuestionPaper, Question
+
+MAX_PDF_SIZE_BYTES = 10 * 1024 * 1024  # 10 MB
+
+
+class OldPaperUploadForm(forms.ModelForm):
+    """Upload form with strict PDF extension, magic-header, and size validation."""
+
+    default_marks = forms.IntegerField(
+        label="Default marks (when PDF has no marks hint)",
+        initial=5,
+        min_value=1,
+        max_value=50,
+        widget=forms.NumberInput(attrs={"class": "form-control", "inputmode": "numeric"}),
+    )
+
+    class Meta:
+        model = OldQuestionPaper
+        fields = ("subject", "exam_year", "pdf_file", "notes")
+        widgets = {
+            "subject": forms.Select(attrs={"class": "form-select"}),
+            "exam_year": forms.NumberInput(
+                attrs={"class": "form-control", "inputmode": "numeric", "placeholder": "e.g. 2024"}
+            ),
+            "pdf_file": forms.ClearableFileInput(
+                attrs={"class": "form-control", "accept": ".pdf,application/pdf"}
+            ),
+            "notes": forms.TextInput(
+                attrs={"class": "form-control", "placeholder": "Optional notes (e.g., May 2024 Regular)"}
+            ),
+        }
+
+    def clean_pdf_file(self):
+        uploaded = self.cleaned_data.get("pdf_file")
+        if not uploaded:
+            raise forms.ValidationError("Please choose a PDF file to upload.")
+        if not uploaded.name.lower().endswith(".pdf"):
+            raise forms.ValidationError("Only .pdf files are allowed.")
+        if uploaded.size > MAX_PDF_SIZE_BYTES:
+            raise forms.ValidationError("PDF file must be 10 MB or smaller.")
+
+        # Validate PDF magic bytes safely without consuming the stream permanently
+        header = uploaded.read(5)
+        uploaded.seek(0)
+        if header != b"%PDF-":
+            raise forms.ValidationError("The uploaded file is not a valid PDF document.")
+        return uploaded
+
+
+class QuestionForm(forms.ModelForm):
+    """Add or edit a single categorized question."""
+
+    auto_classify = forms.BooleanField(
+        label="Auto-detect difficulty from question verbs",
+        required=False,
+        initial=True,
+        widget=forms.CheckboxInput(attrs={"class": "form-check-input"}),
+    )
+    confirm_duplicate = forms.BooleanField(
+        required=False,
+        widget=forms.HiddenInput(),
+    )
+
+    class Meta:
+        model = Question
+        fields = ("subject", "unit_number", "marks", "difficulty", "frequency_count", "question_text")
+        widgets = {
+            "subject": forms.Select(attrs={"class": "form-select"}),
+            "unit_number": forms.NumberInput(
+                attrs={"class": "form-control", "inputmode": "numeric", "min": 1}
+            ),
+            "marks": forms.NumberInput(
+                attrs={"class": "form-control", "inputmode": "numeric", "min": 1, "max": 100}
+            ),
+            "difficulty": forms.Select(attrs={"class": "form-select"}),
+            "frequency_count": forms.NumberInput(
+                attrs={"class": "form-control", "inputmode": "numeric", "min": 1}
+            ),
+            "question_text": forms.Textarea(
+                attrs={
+                    "class": "form-control",
+                    "rows": 4,
+                    "placeholder": "e.g., Explain normalization and compare 2NF with 3NF using an example.",
+                }
+            ),
+        }
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["subject"].queryset = Subject.objects.select_related("course").all()
+        self.fields["frequency_count"].initial = self.instance.frequency_count if self.instance.pk else 1
+
+    def clean(self):
+        cleaned = super().clean()
+        subject = cleaned.get("subject")
+        unit_number = cleaned.get("unit_number")
+        if subject and unit_number and unit_number > subject.total_units:
+            self.add_error(
+                "unit_number",
+                f"{subject.code} has {subject.total_units} unit(s). Choose a value between 1 and {subject.total_units}.",
+            )
+        return cleaned
+
+
+class PaperGeneratorForm(forms.Form):
+    """Blueprint form for generating a balanced, non-repetitive question paper."""
+
+    subject = forms.ModelChoiceField(
+        queryset=Subject.objects.none(),
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
+    title = forms.CharField(
+        max_length=200,
+        initial="Semester End Examination",
+        widget=forms.TextInput(
+            attrs={"class": "form-control", "placeholder": "e.g., Third Semester BCA Examination 2026"}
+        ),
+    )
+    exam_date = forms.DateField(
+        required=False,
+        widget=forms.DateInput(attrs={"class": "form-control", "type": "date"}),
+    )
+    duration_minutes = forms.IntegerField(
+        label="Duration (minutes)",
+        initial=180,
+        min_value=15,
+        max_value=600,
+        widget=forms.NumberInput(attrs={"class": "form-control", "inputmode": "numeric"}),
+    )
+
+    part_a_count = forms.IntegerField(
+        label="Part A questions",
+        initial=5,
+        min_value=0,
+        max_value=30,
+        widget=forms.NumberInput(attrs={"class": "form-control tabular-nums", "inputmode": "numeric"}),
+    )
+    part_a_marks = forms.IntegerField(
+        label="Part A marks each",
+        initial=2,
+        min_value=1,
+        max_value=50,
+        widget=forms.NumberInput(attrs={"class": "form-control tabular-nums", "inputmode": "numeric"}),
+    )
+
+    part_b_count = forms.IntegerField(
+        label="Part B questions",
+        initial=5,
+        min_value=0,
+        max_value=30,
+        widget=forms.NumberInput(attrs={"class": "form-control tabular-nums", "inputmode": "numeric"}),
+    )
+    part_b_marks = forms.IntegerField(
+        label="Part B marks each",
+        initial=5,
+        min_value=1,
+        max_value=50,
+        widget=forms.NumberInput(attrs={"class": "form-control tabular-nums", "inputmode": "numeric"}),
+    )
+
+    part_c_count = forms.IntegerField(
+        label="Part C questions",
+        initial=4,
+        min_value=0,
+        max_value=30,
+        widget=forms.NumberInput(attrs={"class": "form-control tabular-nums", "inputmode": "numeric"}),
+    )
+    part_c_marks = forms.IntegerField(
+        label="Part C marks each",
+        initial=10,
+        min_value=1,
+        max_value=50,
+        widget=forms.NumberInput(attrs={"class": "form-control tabular-nums", "inputmode": "numeric"}),
+    )
+
+    easy_pct = forms.IntegerField(
+        label="Easy (%)",
+        initial=30,
+        min_value=0,
+        max_value=100,
+        widget=forms.NumberInput(attrs={"class": "form-control tabular-nums", "inputmode": "numeric"}),
+    )
+    medium_pct = forms.IntegerField(
+        label="Medium (%)",
+        initial=50,
+        min_value=0,
+        max_value=100,
+        widget=forms.NumberInput(attrs={"class": "form-control tabular-nums", "inputmode": "numeric"}),
+    )
+    hard_pct = forms.IntegerField(
+        label="Hard (%)",
+        initial=20,
+        min_value=0,
+        max_value=100,
+        widget=forms.NumberInput(attrs={"class": "form-control tabular-nums", "inputmode": "numeric"}),
+    )
+
+    avoid_last_paper = forms.BooleanField(
+        label="Avoid repeating questions from the last generated paper for this subject",
+        required=False,
+        initial=True,
+        widget=forms.CheckboxInput(attrs={"class": "form-check-input"}),
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["subject"].queryset = Subject.objects.select_related("course").all()
+
+    def clean(self):
+        cleaned = super().clean()
+        total_slots = (
+            (cleaned.get("part_a_count") or 0)
+            + (cleaned.get("part_b_count") or 0)
+            + (cleaned.get("part_c_count") or 0)
+        )
+        if total_slots == 0:
+            raise forms.ValidationError("Add at least 1 question in Part A, Part B, or Part C.")
+
+        easy = cleaned.get("easy_pct")
+        medium = cleaned.get("medium_pct")
+        hard = cleaned.get("hard_pct")
+        if None not in (easy, medium, hard) and (easy + medium + hard != 100):
+            raise forms.ValidationError("Difficulty percentages (Easy + Medium + Hard) must add up to 100%.")
+        return cleaned

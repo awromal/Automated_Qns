@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+
+{% block title %}Delete Paper — AUQPG System{% endblock %}
+
+{% block content %}
+<div class="auth-shell">
+  <section class="surface-card auth-card" aria-labelledby="del-paper-heading">
+    <span class="role-badge mb-3">Confirm Delete</span>
+    <h1 id="del-paper-heading" class="h4 mb-2">Delete generated paper?</h1>
+    <p class="text-secondary mb-4">
+      Remove <strong>{{ paper.title }}</strong> ({{ paper.subject.code }}, {{ paper.total_marks }} marks) from history?
+      The original questions remain safely in the Question Bank.
+    </p>
+    <form method="post" class="d-flex flex-wrap gap-2">
+      {% csrf_token %}
+      <button type="submit" class="btn-danger-solid">Yes, Delete Paper</button>
+      <a href="{% url 'qpaper:paper_list' %}" class="btn-outline-app">Cancel</a>
+    </form>
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+
+{% block title %}Delete Question — AUQPG System{% endblock %}
+
+{% block content %}
+<div class="auth-shell">
+  <section class="surface-card auth-card" aria-labelledby="delete-heading">
+    <span class="role-badge mb-3">Confirm Delete</span>
+    <h1 id="delete-heading" class="h4 mb-2">Delete this question?</h1>
+    <p class="text-secondary mb-3">
+      This will permanently remove the following question from <strong>{{ question.subject.code }}</strong> (Unit {{ question.unit_number }}, {{ question.marks }} marks):
+    </p>
+    <blockquote class="p-3 rounded mb-4" style="background-color: var(--color-surface-alt); border-inline-start: 3px solid var(--color-danger);">
+      {{ question.question_text }}
+    </blockquote>
+    <form method="post" class="d-flex flex-wrap gap-2">
+      {% csrf_token %}
+      <button type="submit" class="btn-danger-solid">Yes, Delete Question</button>
+      <a href="{% url 'qpaper:bank' %}?subject={{ question.subject_id }}" class="btn-outline-app">Cancel</a>
+    </form>
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+
+{% block title %}Upload Old Question Paper — AUQPG System{% endblock %}
+
+{% block content %}
+<div class="container py-4 py-md-5">
+  <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-3 mb-4">
+    <div>
+      <span class="role-badge mb-2">pdfplumber + NLP Rules</span>
+      <h1 class="h2 mb-1">Upload Old Question Paper</h1>
+      <p class="text-secondary mb-0">
+        Upload a text-based PDF. Questions are extracted, tagged with Easy/Medium/Hard difficulty, and checked for similarity before saving.
+      </p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      {% if has_draft %}
+        <a href="{% url 'qpaper:review_extracted' %}" class="btn-primary-app">Resume Pending Review</a>
+      {% endif %}
+      <a href="{% url 'qpaper:bank' %}" class="btn-outline-app">Back to Question Bank</a>
+    </div>
+  </div>
+
+  <div class="row g-4">
+    <div class="col-12 col-lg-6">
+      <section class="surface-card p-4" aria-labelledby="upload-form-heading">
+        <h2 id="upload-form-heading" class="h5 mb-3">Extract from PDF</h2>
+
+        <form method="post" action="{% url 'qpaper:upload_paper' %}" enctype="multipart/form-data" novalidate>
+          {% csrf_token %}
+
+          {% for field in form %}
+            <div class="mb-3">
+              <label class="form-label" for="{{ field.id_for_label }}">
+                {{ field.label }}{% if field.field.required %} <span aria-hidden="true">*</span>{% endif %}
+              </label>
+              {{ field }}
+              {% if field.help_text %}
+                <div class="form-text small">{{ field.help_text }}</div>
+              {% endif %}
+              {% if field.errors %}
+                <div class="text-danger small mt-1" role="alert">{{ field.errors|join:", " }}</div>
+              {% endif %}
+            </div>
+          {% endfor %}
+
+          <p class="small text-secondary mb-4">
+            Scanned or image-only PDFs cannot be parsed without OCR. For scanned papers, use
+            <a href="{% url 'qpaper:question_add' %}">manual question entry</a>. Maximum file size: 10 MB.
+          </p>
+
+          <button type="submit" class="btn-primary-app w-100">Extract &amp; Analyze Questions</button>
+        </form>
+      </section>
+    </div>
+
+    <div class="col-12 col-lg-6">
+      <section class="surface-card p-4 h-100" aria-labelledby="history-heading">
+        <h2 id="history-heading" class="h5 mb-3">Uploaded Papers History</h2>
+        {% if old_papers %}
+          <div class="table-responsive" tabindex="0" aria-label="Uploaded PDFs history table">
+            <table class="table table-app align-middle">
+              <thead>
+                <tr>
+                  <th scope="col">Subject</th>
+                  <th scope="col" class="tabular-nums">Year</th>
+                  <th scope="col">Notes</th>
+                  <th scope="col" class="text-end">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for paper in old_papers %}
+                  <tr>
+                    <td class="fw-semibold text-nowrap">{{ paper.subject.code }}</td>
+                    <td class="tabular-nums">{{ paper.exam_year }}</td>
+                    <td class="small">{{ paper.notes|default:"—" }}</td>
+                    <td class="text-end">
+                      <form method="post" action="{% url 'qpaper:delete_old_paper' paper.pk %}" class="d-inline">
+                        {% csrf_token %}
+                        <button type="submit" class="btn-danger-outline">Remove</button>
+                      </form>
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% else %}
+          <p class="text-secondary mb-0">No PDFs uploaded yet.</p>
+        {% endif %}
+      </section>
+    </div>
+  </div>
+</div>
+{% endblock %}

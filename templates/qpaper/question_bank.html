@@ -1,0 +1,176 @@
+{% extends "base.html" %}
+
+{% block title %}Question Bank — AUQPG System{% endblock %}
+
+{% block content %}
+<div class="container py-4 py-md-5">
+  <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-3 mb-4">
+    <div>
+      <span class="role-badge mb-2">NLP Question Bank</span>
+      <h1 class="h2 mb-1">Historical Question Bank</h1>
+      <p class="text-secondary mb-0 tabular-nums">
+        Showing {{ questions|length }} of {{ total_count }} categorized question(s).
+      </p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      {% if has_draft %}
+        <a href="{% url 'qpaper:review_extracted' %}" class="btn-primary-app">Resume PDF Review</a>
+      {% endif %}
+      <a href="{% url 'qpaper:upload_paper' %}" class="btn-primary-app">Upload Old Paper PDF</a>
+      <a href="{% url 'qpaper:question_add' %}" class="btn-outline-app">Add Manually</a>
+      <a href="{% url 'qpaper:analytics' %}" class="btn-outline-app">NLP Analytics</a>
+    </div>
+  </div>
+
+  <!-- Search & Filters -->
+  <search class="surface-card p-3 p-md-4 mb-4">
+    <form method="get" action="{% url 'qpaper:bank' %}" class="row g-3 align-items-end">
+      <div class="col-12 col-md-4">
+        <label class="form-label" for="filter-q">Search text or keyword</label>
+        <input
+          type="search"
+          id="filter-q"
+          name="q"
+          value="{{ filters.q }}"
+          class="form-control"
+          placeholder="e.g., normalization, deadlock"
+          enterkeyhint="search"
+        >
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label" for="filter-subject">Subject</label>
+        <select id="filter-subject" name="subject" class="form-select">
+          <option value="">All</option>
+          {% for subject in subjects %}
+            <option value="{{ subject.id }}" {% if filters.subject == subject.id|stringformat:"s" %}selected{% endif %}>
+              {{ subject.code }}
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-md-2">
+        <label class="form-label" for="filter-difficulty">Difficulty</label>
+        <select id="filter-difficulty" name="difficulty" class="form-select">
+          <option value="">All</option>
+          {% for code, label in difficulty_choices %}
+            <option value="{{ code }}" {% if filters.difficulty == code %}selected{% endif %}>
+              {{ label }}
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-6 col-md-1">
+        <label class="form-label" for="filter-unit">Unit</label>
+        <input
+          type="number"
+          id="filter-unit"
+          name="unit"
+          min="1"
+          max="20"
+          value="{{ filters.unit }}"
+          class="form-control"
+          inputmode="numeric"
+        >
+      </div>
+      <div class="col-6 col-md-1">
+        <label class="form-label" for="filter-marks">Marks</label>
+        <input
+          type="number"
+          id="filter-marks"
+          name="marks"
+          min="1"
+          max="100"
+          value="{{ filters.marks }}"
+          class="form-control"
+          inputmode="numeric"
+        >
+      </div>
+      <div class="col-12 col-md-2 d-flex flex-column gap-2">
+        <div class="form-check">
+          <input
+            type="checkbox"
+            id="filter-similar"
+            name="similar"
+            value="1"
+            class="form-check-input"
+            {% if filters.similar %}checked{% endif %}
+          >
+          <label class="form-check-label small" for="filter-similar">Repeated only</label>
+        </div>
+        <div class="d-flex gap-2">
+          <button type="submit" class="btn-primary-app flex-grow-1">Filter</button>
+          <a href="{% url 'qpaper:bank' %}" class="btn-outline-app">Reset</a>
+        </div>
+      </div>
+    </form>
+  </search>
+
+  <!-- Question Table -->
+  <section class="surface-card p-3 p-md-4" aria-label="Questions list">
+    {% if questions %}
+      <div class="table-responsive" tabindex="0" aria-label="Scrollable question bank table">
+        <table class="table table-app align-middle">
+          <caption class="visually-hidden-polite">Categorized historical university exam questions</caption>
+          <thead>
+            <tr>
+              <th scope="col">Subject</th>
+              <th scope="col" class="text-center">Unit</th>
+              <th scope="col" class="text-center">Marks</th>
+              <th scope="col">Question</th>
+              <th scope="col">Difficulty</th>
+              <th scope="col" class="text-center">Freq</th>
+              <th scope="col" class="text-end">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for q in questions %}
+              <tr>
+                <td class="tabular-nums fw-semibold text-nowrap">{{ q.subject.code }}</td>
+                <td class="text-center tabular-nums">{{ q.unit_number }}</td>
+                <td class="text-center tabular-nums">{{ q.marks }}</td>
+                <td>
+                  <div>{{ q.question_text }}</div>
+                  <div class="d-flex flex-wrap gap-2 mt-1 align-items-center">
+                    {% if q.detected_keywords %}
+                      <span class="small text-secondary">Topics: {{ q.detected_keywords }}</span>
+                    {% endif %}
+                    {% if q.is_similar_flag %}
+                      <span class="similar-badge">Similar to #{{ q.similar_to_id }}</span>
+                    {% endif %}
+                    {% if q.old_paper %}
+                      <span class="small text-secondary">({{ q.old_paper.exam_year }} PDF)</span>
+                    {% endif %}
+                  </div>
+                </td>
+                <td>
+                  <span class="diff-badge diff-badge--{{ q.difficulty|lower }}">
+                    {{ q.get_difficulty_display }}
+                  </span>
+                </td>
+                <td class="text-center tabular-nums fw-semibold">{{ q.frequency_count }}&times;</td>
+                <td class="text-end text-nowrap">
+                  <div class="d-inline-flex gap-2">
+                    <a href="{% url 'qpaper:question_edit' q.pk %}" class="btn-outline-app">Edit</a>
+                    <a href="{% url 'qpaper:question_delete' q.pk %}" class="btn-danger-outline">Delete</a>
+                  </div>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="text-center py-5">
+        <h2 class="h5 mb-2">No questions match your view</h2>
+        <p class="text-secondary mb-4">
+          Upload a previous year question paper PDF or add questions manually to build the bank.
+        </p>
+        <div class="d-flex justify-content-center flex-wrap gap-2">
+          <a href="{% url 'qpaper:upload_paper' %}" class="btn-primary-app">Upload Old Paper PDF</a>
+          <a href="{% url 'qpaper:question_add' %}" class="btn-outline-app">Add Question Manually</a>
+        </div>
+      </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

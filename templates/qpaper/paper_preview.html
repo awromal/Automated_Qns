@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+
+{% block title %}{{ paper.title }} — Preview{% endblock %}
+
+{% block content %}
+<div class="container py-4 py-md-5">
+  <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-3 mb-4 no-print">
+    <div>
+      <span class="role-badge mb-2">Paper Preview &middot; {{ paper.subject.code }}</span>
+      <h1 class="h2 mb-1">{{ paper.title }}</h1>
+      <p class="text-secondary mb-0 tabular-nums">
+        {{ paper.total_marks }} marks &middot; {{ paper.duration_minutes }} minutes &middot; Generated {{ paper.generated_at|date:"d M Y, H:i" }}
+      </p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      <a href="{% url 'qpaper:paper_pdf' paper.pk %}" class="btn-primary-app">Download PDF</a>
+      <form method="post" action="{% url 'qpaper:paper_regenerate' paper.pk %}" class="d-inline">
+        {% csrf_token %}
+        <button type="submit" class="btn-outline-app">Regenerate</button>
+      </form>
+      <a href="{% url 'qpaper:paper_list' %}" class="btn-outline-app">All Papers</a>
+      <a href="{% url 'qpaper:paper_delete' paper.pk %}" class="btn-danger-outline">Delete</a>
+    </div>
+  </div>
+
+  {% if warnings %}
+    <div class="alert alert-warning mb-4 no-print" role="alert">
+      <h2 class="h6 fw-bold mb-2">Generation Adjustments</h2>
+      <ul class="mb-0 ps-3 small">
+        {% for warning in warnings %}
+          <li>{{ warning }}</li>
+        {% endfor %}
+      </ul>
+    </div>
+  {% endif %}
+
+  <div class="row g-4">
+    <!-- Formatted Paper Sheet -->
+    <div class="col-12 col-lg-8">
+      <article class="surface-card paper-sheet p-4 p-md-5">
+        <div class="text-center border-bottom pb-3 mb-3">
+          <div class="small text-uppercase fw-bold text-secondary">University Examination</div>
+          <h2 class="h4 mt-1 mb-1">{{ paper.title }}</h2>
+          <div class="fw-semibold">{{ paper.subject.code }} — {{ paper.subject.name }}</div>
+          <div class="d-flex flex-wrap justify-content-between gap-2 small mt-3 tabular-nums">
+            <span><strong>Duration:</strong> {{ paper.duration_minutes }} min</span>
+            <span>
+              {% if paper.exam_date %}
+                <strong>Date:</strong> {{ paper.exam_date|date:"d M Y" }}
+              {% else %}
+                <strong>Date:</strong> ___________
+              {% endif %}
+            </span>
+            <span><strong>Maximum Marks:</strong> {{ paper.total_marks }}</span>
+          </div>
+        </div>
+
+        <p class="small fst-italic text-secondary mb-4">
+          Instructions: Answer all questions. Figures to the right indicate full marks.
+        </p>
+
+        {% for sec in summary.sections %}
+          <section class="mb-4">
+            <h3 class="h6 fw-bold text-uppercase mb-2" style="color: var(--color-primary);">
+              {{ sec.name }} — Answer all questions ({{ sec.items|length }} &times; {{ sec.marks_each }} = {{ sec.total_marks }} Marks)
+            </h3>
+            <ol class="list-unstyled mb-0">
+              {% for entry in sec.items %}
+                <li class="d-flex justify-content-between gap-3 py-2 border-bottom" style="border-color: var(--color-border) !important;">
+                  <div>
+                    <strong class="tabular-nums">{{ entry.question_order }}.</strong>
+                    {{ entry.question.question_text }}
+                    <div class="small text-secondary mt-1 no-print">
+                      Unit {{ entry.question.unit_number }} &middot;
+                      <span class="diff-badge diff-badge--{{ entry.question.difficulty|lower }}">
+                        {{ entry.question.get_difficulty_display }}
+                      </span>
+                      {% if entry.question.frequency_count > 1 %}
+                        &middot; Asked {{ entry.question.frequency_count }}&times;
+                      {% endif %}
+                    </div>
+                  </div>
+                  <span class="fw-bold tabular-nums text-nowrap">[{{ entry.marks }}]</span>
+                </li>
+              {% endfor %}
+            </ol>
+          </section>
+        {% endfor %}
+
+        <div class="text-center small text-secondary pt-3">*** End of Question Paper ***</div>
+      </article>
+    </div>
+
+    <!-- Balance & Coverage Panel -->
+    <div class="col-12 col-lg-4 no-print">
+      <section class="surface-card p-4 mb-4" aria-labelledby="diff-balance-heading">
+        <h2 id="diff-balance-heading" class="h6 fw-bold mb-3">
+          Difficulty Balance
+          <span class="fw-normal text-secondary small">
+            (Target: {{ paper.easy_pct }}/{{ paper.medium_pct }}/{{ paper.hard_pct }}%)
+          </span>
+        </h2>
+        <div class="d-flex flex-column gap-3">
+          {% for row in summary.difficulty_rows %}
+            <div>
+              <div class="d-flex justify-content-between mb-1 small">
+                <span class="fw-semibold">{{ row.label }}</span>
+                <span class="tabular-nums text-secondary">{{ row.count }} ({{ row.pct }}%)</span>
+              </div>
+              <div class="bar-track" role="progressbar" aria-label="{{ row.label }} percentage" aria-valuenow="{{ row.pct }}" aria-valuemin="0" aria-valuemax="100">
+                <div class="bar-fill bar-fill--{{ row.code|lower }}" style="inline-size: {{ row.pct }}%;"></div>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      </section>
+
+      <section class="surface-card p-4" aria-labelledby="unit-balance-heading">
+        <h2 id="unit-balance-heading" class="h6 fw-bold mb-3">Unit Coverage ({{ summary.unit_rows|length }} unit(s))</h2>
+        <div class="d-flex flex-column gap-3">
+          {% for row in summary.unit_rows %}
+            <div>
+              <div class="d-flex justify-content-between mb-1 small">
+                <span class="fw-semibold">Unit {{ row.unit }}</span>
+                <span class="tabular-nums text-secondary">{{ row.count }} ({{ row.pct }}%)</span>
+              </div>
+              <div class="bar-track" role="progressbar" aria-label="Unit {{ row.unit }} percentage" aria-valuenow="{{ row.pct }}" aria-valuemin="0" aria-valuemax="100">
+                <div class="bar-fill" style="inline-size: {{ row.pct }}%;"></div>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+{% endblock %}

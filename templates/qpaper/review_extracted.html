@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+
+{% block title %}Review Extracted Questions — AUQPG System{% endblock %}
+
+{% block content %}
+<div class="container py-4 py-md-5">
+  <div class="mb-4">
+    <span class="role-badge mb-2">{{ subject.code }} &middot; {{ old_paper.exam_year }} PDF</span>
+    <h1 class="h2 mb-1">Review Extracted Questions</h1>
+    <p class="text-secondary mb-0">
+      Verify unit numbers, marks, and auto-detected difficulty before saving {{ items|length }} extracted item(s) to the question bank.
+    </p>
+  </div>
+
+  <form method="post" action="{% url 'qpaper:review_extracted' %}">
+    {% csrf_token %}
+
+    <div class="surface-card p-3 p-md-4 mb-4">
+      <div class="table-responsive" tabindex="0" aria-label="Review extracted questions table">
+        <table class="table table-app align-top">
+          <thead>
+            <tr>
+              <th scope="col">Keep</th>
+              <th scope="col" style="min-width: 18rem;">Question Text &amp; Similarity Check</th>
+              <th scope="col" style="min-width: 5.5rem;">Unit</th>
+              <th scope="col" style="min-width: 5.5rem;">Marks</th>
+              <th scope="col" style="min-width: 8rem;">Difficulty</th>
+              <th scope="col" style="min-width: 10rem;">Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in items %}
+              <tr>
+                <td>
+                  <div class="form-check pt-2">
+                    <input
+                      type="checkbox"
+                      class="form-check-input"
+                      id="include_{{ item.index }}"
+                      name="include_{{ item.index }}"
+                      checked
+                      aria-label="Include question {{ forloop.counter }}"
+                    >
+                  </div>
+                </td>
+                <td>
+                  <label class="visually-hidden-polite" for="text_{{ item.index }}">Question {{ forloop.counter }} text</label>
+                  <textarea
+                    id="text_{{ item.index }}"
+                    name="text_{{ item.index }}"
+                    rows="2"
+                    class="form-control"
+                  >{{ item.question_text }}</textarea>
+                  {% if item.keywords %}
+                    <div class="small text-secondary mt-1">Keywords: {{ item.keywords }}</div>
+                  {% endif %}
+                  {% if item.match_id %}
+                    <div class="mt-2 p-2 rounded small" style="background-color: var(--color-info-soft); color: var(--color-info);">
+                      <strong>
+                        {% if item.is_near_duplicate %}Near-Duplicate{% else %}Similar{% endif %}
+                        ({{ item.match_score }}% match with #{{ item.match_id }}):
+                      </strong>
+                      {{ item.match_text }}
+                    </div>
+                  {% endif %}
+                </td>
+                <td>
+                  <label class="visually-hidden-polite" for="unit_{{ item.index }}">Unit for question {{ forloop.counter }}</label>
+                  <select id="unit_{{ item.index }}" name="unit_{{ item.index }}" class="form-select">
+                    {% for u in unit_range %}
+                      <option value="{{ u }}" {% if item.unit_number == u %}selected{% endif %}>{{ u }}</option>
+                    {% endfor %}
+                  </select>
+                </td>
+                <td>
+                  <label class="visually-hidden-polite" for="marks_{{ item.index }}">Marks for question {{ forloop.counter }}</label>
+                  <input
+                    type="number"
+                    id="marks_{{ item.index }}"
+                    name="marks_{{ item.index }}"
+                    min="1"
+                    max="100"
+                    value="{{ item.marks }}"
+                    class="form-control tabular-nums"
+                  >
+                </td>
+                <td>
+                  <label class="visually-hidden-polite" for="difficulty_{{ item.index }}">Difficulty for question {{ forloop.counter }}</label>
+                  <select id="difficulty_{{ item.index }}" name="difficulty_{{ item.index }}" class="form-select">
+                    {% for code, label in difficulty_choices %}
+                      <option value="{{ code }}" {% if item.difficulty == code %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                  </select>
+                </td>
+                <td>
+                  {% if item.match_id %}
+                    <label class="visually-hidden-polite" for="mode_{{ item.index }}">Duplicate handling for question {{ forloop.counter }}</label>
+                    <select id="mode_{{ item.index }}" name="mode_{{ item.index }}" class="form-select">
+                      <option value="merge" {% if item.is_near_duplicate %}selected{% endif %}>Increment #{{ item.match_id }}</option>
+                      <option value="save" {% if not item.is_near_duplicate %}selected{% endif %}>Save as variant</option>
+                    </select>
+                  {% else %}
+                    <input type="hidden" name="mode_{{ item.index }}" value="save">
+                    <span class="small text-secondary d-inline-block pt-2">Save as new</span>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="d-flex flex-wrap gap-2">
+      <button type="submit" name="action" value="save" class="btn-primary-app">Save Selected Questions</button>
+      <button type="submit" name="action" value="discard" class="btn-outline-app">Discard Draft</button>
+    </div>
+  </form>
+</div>
+{% endblock %}

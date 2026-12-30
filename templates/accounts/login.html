@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+
+{% block title %}Sign In — AUQPG System{% endblock %}
+
+{% block content %}
+<div class="auth-shell">
+  <section class="surface-card auth-card" aria-labelledby="login-heading">
+    <div class="mb-4">
+      <span class="role-badge mb-3">University Exam Portal</span>
+      <h1 id="login-heading" class="h3 mb-2">Sign in to your account</h1>
+      <p class="text-secondary mb-0">
+        Access the Automated Question Paper Generation portal using your assigned credentials.
+      </p>
+    </div>
+
+    {% if form.non_field_errors %}
+      <div class="alert alert-danger" role="alert">
+        {% for error in form.non_field_errors %}
+          <div>{{ error }}</div>
+        {% endfor %}
+      </div>
+    {% endif %}
+
+    <form method="post" action="{% url 'accounts:login' %}" novalidate>
+      {% csrf_token %}
+      {% if next %}
+        <input type="hidden" name="next" value="{{ next }}">
+      {% endif %}
+
+      <div class="mb-3">
+        <label class="form-label" for="{{ form.username.id_for_label }}">
+          {{ form.username.label }} <span aria-hidden="true">*</span>
+        </label>
+        {{ form.username }}
+        {% if form.username.errors %}
+          <div class="text-danger small mt-1" role="alert">{{ form.username.errors|join:", " }}</div>
+        {% endif %}
+      </div>
+
+      <div class="mb-4">
+        <label class="form-label" for="{{ form.password.id_for_label }}">
+          {{ form.password.label }} <span aria-hidden="true">*</span>
+        </label>
+        <div class="password-field-group">
+          {{ form.password }}
+          <button
+            type="button"
+            class="password-toggle-btn"
+            data-password-toggle="{{ form.password.id_for_label }}"
+            aria-pressed="false"
+            aria-label="Show password"
+          >Show</button>
+        </div>
+        {% if form.password.errors %}
+          <div class="text-danger small mt-1" role="alert">{{ form.password.errors|join:", " }}</div>
+        {% endif %}
+      </div>
+
+      <button type="submit" class="btn-primary-app w-100">Sign In</button>
+    </form>
+
+    <hr class="my-4">
+    <p class="small text-secondary mb-0">
+      College self-registration and password recovery workflows are scheduled in Phase 5.
+      For local Phase 1 testing, run <code>python manage.py seed_phase1</code>.
+    </p>
+  </section>
+</div>
+{% endblock %}

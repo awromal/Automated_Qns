@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+
+{% block title %}Saved Question Papers — AUQPG System{% endblock %}
+
+{% block content %}
+<div class="container py-4 py-md-5">
+  <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-3 mb-4">
+    <div>
+      <span class="role-badge mb-2">Generated History</span>
+      <h1 class="h2 mb-1">Saved Question Papers</h1>
+      <p class="text-secondary mb-0">
+        Preview past generated papers, check unit/difficulty balance, regenerate fresh sets, or re-download PDFs.
+      </p>
+    </div>
+    <a href="{% url 'qpaper:generate_paper' %}" class="btn-primary-app">Generate New Paper</a>
+  </div>
+
+  <section class="surface-card p-3 p-md-4" aria-label="Saved question papers list">
+    {% if papers %}
+      <div class="table-responsive" tabindex="0" aria-label="Saved question papers table">
+        <table class="table table-app align-middle">
+          <thead>
+            <tr>
+              <th scope="col">Title</th>
+              <th scope="col">Subject</th>
+              <th scope="col" class="text-center">Marks</th>
+              <th scope="col" class="text-center">Split (E/M/H)</th>
+              <th scope="col">Generated</th>
+              <th scope="col" class="text-end">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for paper in papers %}
+              <tr>
+                <td class="fw-semibold">{{ paper.title }}</td>
+                <td class="tabular-nums text-nowrap">{{ paper.subject.code }}</td>
+                <td class="text-center tabular-nums">{{ paper.total_marks }}</td>
+                <td class="text-center tabular-nums small">{{ paper.easy_pct }}/{{ paper.medium_pct }}/{{ paper.hard_pct }}%</td>
+                <td class="small text-secondary tabular-nums text-nowrap">{{ paper.generated_at|date:"d M Y, H:i" }}</td>
+                <td class="text-end text-nowrap">
+                  <div class="d-inline-flex gap-2">
+                    <a href="{% url 'qpaper:paper_preview' paper.pk %}" class="btn-outline-app">Preview</a>
+                    <a href="{% url 'qpaper:paper_pdf' paper.pk %}" class="btn-primary-app">PDF</a>
+                    <a href="{% url 'qpaper:paper_delete' paper.pk %}" class="btn-danger-outline">Delete</a>
+                  </div>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <div class="text-center py-5">
+        <h2 class="h5 mb-2">No question papers generated yet</h2>
+        <p class="text-secondary mb-4">
+          Use the generator blueprint to build your first balanced, non-repetitive exam paper.
+        </p>
+        <a href="{% url 'qpaper:generate_paper' %}" class="btn-primary-app">Generate Question Paper</a>
+      </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,153 @@
+{% extends "base.html" %}
+
+{% block title %}NLP Analytics — AUQPG System{% endblock %}
+
+{% block content %}
+<div class="container py-4 py-md-5">
+  <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-3 mb-4">
+    <div>
+      <span class="role-badge mb-2">TF-IDF &amp; Verb Analysis</span>
+      <h1 class="h2 mb-1">Previous Question Analytics</h1>
+      <p class="text-secondary mb-0">
+        Important recurring topics, difficulty patterns, unit distribution, and repeated questions.
+      </p>
+    </div>
+
+    <form method="get" action="{% url 'qpaper:analytics' %}" class="d-flex align-items-end gap-2">
+      <div>
+        <label class="form-label mb-1" for="analytics-subject">Subject</label>
+        <select id="analytics-subject" name="subject" class="form-select">
+          {% for subject in subjects %}
+            <option value="{{ subject.id }}" {% if selected_subject and selected_subject.id == subject.id %}selected{% endif %}>
+              {{ subject.code }} — {{ subject.name }}
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+      <button type="submit" class="btn-primary-app">View</button>
+    </form>
+  </div>
+
+  {% if selected_subject and analysis.total %}
+    <!-- Summary Stats -->
+    <div class="row g-3 mb-4">
+      <div class="col-4">
+        <div class="surface-card stat-card h-100">
+          <div class="stat-label">Total Questions</div>
+          <div class="stat-value">{{ analysis.total }}</div>
+        </div>
+      </div>
+      <div class="col-4">
+        <div class="surface-card stat-card h-100">
+          <div class="stat-label">Unique Entries</div>
+          <div class="stat-value">{{ analysis.unique_count }}</div>
+        </div>
+      </div>
+      <div class="col-4">
+        <div class="surface-card stat-card h-100">
+          <div class="stat-label">Repeated / Similar</div>
+          <div class="stat-value">{{ analysis.similar_count }}</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="row g-4 mb-4">
+      <!-- Difficulty Distribution -->
+      <div class="col-12 col-lg-6">
+        <section class="surface-card p-4 h-100" aria-labelledby="diff-heading">
+          <h2 id="diff-heading" class="h5 mb-3">Difficulty Pattern</h2>
+          <div class="d-flex flex-column gap-3">
+            {% for row in analysis.difficulty_rows %}
+              <div>
+                <div class="d-flex justify-content-between mb-1">
+                  <span class="fw-semibold">{{ row.label }}</span>
+                  <span class="tabular-nums text-secondary">{{ row.count }} ({{ row.pct }}%)</span>
+                </div>
+                <div class="bar-track" role="progressbar" aria-label="{{ row.label }} difficulty percentage" aria-valuenow="{{ row.pct }}" aria-valuemin="0" aria-valuemax="100">
+                  <div class="bar-fill bar-fill--{{ row.code|lower }}" style="inline-size: {{ row.pct }}%;"></div>
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+        </section>
+      </div>
+
+      <!-- Unit Distribution -->
+      <div class="col-12 col-lg-6">
+        <section class="surface-card p-4 h-100" aria-labelledby="unit-heading">
+          <h2 id="unit-heading" class="h5 mb-3">Syllabus Unit Coverage</h2>
+          <div class="d-flex flex-column gap-3">
+            {% for row in analysis.unit_rows %}
+              <div>
+                <div class="d-flex justify-content-between mb-1">
+                  <span class="fw-semibold">Unit {{ row.unit }}</span>
+                  <span class="tabular-nums text-secondary">{{ row.count }} ({{ row.pct }}%)</span>
+                </div>
+                <div class="bar-track" role="progressbar" aria-label="Unit {{ row.unit }} coverage percentage" aria-valuenow="{{ row.pct }}" aria-valuemin="0" aria-valuemax="100">
+                  <div class="bar-fill" style="inline-size: {{ row.pct }}%;"></div>
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <div class="row g-4">
+      <!-- Important Topics (TF-IDF) -->
+      <div class="col-12 col-lg-5">
+        <section class="surface-card p-4 h-100" aria-labelledby="topics-heading">
+          <h2 id="topics-heading" class="h5 mb-3">Important Topics (Top TF-IDF Terms)</h2>
+          {% if analysis.top_topics %}
+            <div class="d-flex flex-wrap gap-2">
+              {% for topic in analysis.top_topics %}
+                <span class="topic-chip">
+                  <span>{{ topic.term }}</span>
+                  <span class="tabular-nums small text-secondary">{{ topic.score }}</span>
+                </span>
+              {% endfor %}
+            </div>
+          {% else %}
+            <p class="text-secondary mb-0">Add more questions to identify recurring topic keywords.</p>
+          {% endif %}
+        </section>
+      </div>
+
+      <!-- Frequently Asked / Similar Questions -->
+      <div class="col-12 col-lg-7">
+        <section class="surface-card p-4 h-100" aria-labelledby="repeated-heading">
+          <h2 id="repeated-heading" class="h5 mb-3">Frequently Asked &amp; Similar Questions</h2>
+          {% if analysis.repeated_questions %}
+            <ul class="list-group list-group-flush">
+              {% for q in analysis.repeated_questions %}
+                <li class="list-group-item bg-transparent px-0 dashboard-list-item">
+                  <div class="d-flex justify-content-between gap-2 align-items-start">
+                    <div>
+                      <div>{{ q.question_text }}</div>
+                      <div class="small text-secondary mt-1">
+                        Unit {{ q.unit_number }} &middot; {{ q.marks }} marks &middot; {{ q.get_difficulty_display }}
+                        {% if q.is_similar_flag %} &middot; Similar to #{{ q.similar_to_id }}{% endif %}
+                      </div>
+                    </div>
+                    <span class="role-badge tabular-nums flex-shrink-0">{{ q.frequency_count }}&times;</span>
+                  </div>
+                </li>
+              {% endfor %}
+            </ul>
+          {% else %}
+            <p class="text-secondary mb-0">No repeated or similar questions flagged for this subject yet.</p>
+          {% endif %}
+        </section>
+      </div>
+    </div>
+  {% else %}
+    <section class="surface-card p-5 text-center">
+      <h2 class="h5 mb-2">No historical questions for this subject yet</h2>
+      <p class="text-secondary mb-4">
+        Upload an old question paper PDF or add questions manually to see NLP insights.
+      </p>
+      <a href="{% url 'qpaper:upload_paper' %}" class="btn-primary-app">Upload Old Paper PDF</a>
+    </section>
+  {% endif %}
+</div>
+{% endblock %}
