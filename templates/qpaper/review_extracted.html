@@ -5,7 +5,9 @@
 {% block content %}
 <div class="container py-4 py-md-5">
   <div class="mb-4">
-    <span class="role-badge mb-2">{{ subject.code }} &middot; {{ old_paper.exam_year }} PDF</span>
+    <span class="role-badge mb-2">
+      {{ subject.code }} &middot; {% if old_paper %}{{ old_paper.exam_year }} PDF{% else %}Pasted Text{% endif %}
+    </span>
     <h1 class="h2 mb-1">Review Extracted Questions</h1>
     <p class="text-secondary mb-0">
       Verify unit numbers, marks, and auto-detected difficulty before saving {{ items|length }} extracted item(s) to the question bank.
@@ -25,7 +27,7 @@
               <th scope="col" style="min-width: 5.5rem;">Unit</th>
               <th scope="col" style="min-width: 5.5rem;">Marks</th>
               <th scope="col" style="min-width: 8rem;">Difficulty</th>
-              <th scope="col" style="min-width: 10rem;">Action</th>
+              <th scope="col" style="min-width: 11.75rem;">Action</th>
             </tr>
           </thead>
           <tbody>

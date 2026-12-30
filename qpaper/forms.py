@@ -52,6 +52,40 @@ class OldPaperUploadForm(forms.ModelForm):
         return uploaded
 
 
+class PasteQuestionsForm(forms.Form):
+    """Alternative import when a PDF is scanned or copied as plain text."""
+
+    subject = forms.ModelChoiceField(
+        queryset=Subject.objects.none(),
+        widget=forms.Select(attrs={"class": "form-select"}),
+    )
+    default_marks = forms.IntegerField(
+        label="Default marks (when text has no marks hint)",
+        initial=5,
+        min_value=1,
+        max_value=50,
+        widget=forms.NumberInput(attrs={"class": "form-control", "inputmode": "numeric"}),
+    )
+    raw_text = forms.CharField(
+        label="Paste question paper text",
+        widget=forms.Textarea(
+            attrs={
+                "class": "form-control",
+                "rows": 7,
+                "placeholder": (
+                    "1. Define operating system and list its functions. [2 Marks]\n"
+                    "2. Explain deadlock conditions with examples. [5 Marks]\n"
+                    "3. Design a scheduling comparison table for CPU algorithms. [10 Marks]"
+                ),
+            }
+        ),
+    )
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["subject"].queryset = Subject.objects.select_related("course").all()
+
+
 class QuestionForm(forms.ModelForm):
     """Add or edit a single categorized question."""
 
@@ -206,10 +240,23 @@ class PaperGeneratorForm(forms.Form):
         initial=True,
         widget=forms.CheckboxInput(attrs={"class": "form-check-input"}),
     )
+    uploaded_pdf_only = forms.BooleanField(
+        label="Generate strictly from uploaded PDF questions only (ignore demo/manual questions)",
+        required=False,
+        initial=True,
+        widget=forms.CheckboxInput(attrs={"class": "form-check-input"}),
+    )
+    source_papers = forms.ModelMultipleChoiceField(
+        label="Limit to specific uploaded PDF(s) (optional)",
+        queryset=OldQuestionPaper.objects.none(),
+        required=False,
+        widget=forms.CheckboxSelectMultiple(attrs={"class": "form-check-input"}),
+    )
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
         self.fields["subject"].queryset = Subject.objects.select_related("course").all()
+        self.fields["source_papers"].queryset = OldQuestionPaper.objects.select_related("subject").all()
 
     def clean(self):
         cleaned = super().clean()

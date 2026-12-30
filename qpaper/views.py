@@ -12,15 +12,16 @@ from academics.models import Subject
 from accounts.decorators import role_required
 from accounts.models import User
 
-from .forms import OldPaperUploadForm, PaperGeneratorForm, QuestionForm
+from .forms import OldPaperUploadForm, PaperGeneratorForm, PasteQuestionsForm, QuestionForm
 from .generator import SectionSpec, generate_question_paper, summarize_paper
 from .models import GeneratedPaper, OldQuestionPaper, Question
 from .nlp_utils import (
     analyze_subject_questions,
     classify_difficulty,
     extract_keywords,
-    extract_questions_from_pdf,
+    extract_questions_from_pdf_with_meta,
     find_similar_questions,
+    split_text_into_questions,
 )
 from .pdf_export import build_question_paper_pdf
 
@@ -81,73 +82,110 @@ def question_bank_view(request):
     return render(request, "qpaper/question_bank.html", context)
 
 
+def _build_review_draft(subject: Subject, extracted: list[dict], paper_id: int | None) -> dict:
+    """Attach TF-IDF similarity matches against same-subject questions for review."""
+    existing_pairs = _existing_question_pairs(subject)
+    draft_items = []
+    for idx, item in enumerate(extracted):
+        matches = find_similar_questions(item["question_text"], existing_pairs, limit=1)
+        best = matches[0] if matches else None
+        draft_items.append(
+            {
+                "index": idx,
+                "question_text": item["question_text"],
+                "marks": item["marks"],
+                "difficulty": item["difficulty"],
+                "keywords": item["keywords"],
+                "unit_number": min(item["unit_number"], subject.total_units),
+                "match_id": best.question_id if best else None,
+                "match_text": best.question_text[:140] if best else "",
+                "match_score": round(best.score * 100) if best else 0,
+                "is_near_duplicate": best.is_near_duplicate if best else False,
+            }
+        )
+    return {"paper_id": paper_id, "subject_id": subject.id, "items": draft_items}
+
+
 @role_required(User.Role.STUDENT)
 def upload_old_paper_view(request):
-    """Upload a text-based PDF, extract candidate questions via pdfplumber & NLP."""
-    form = OldPaperUploadForm(request.POST or None, request.FILES or None)
+    """Upload a text-based PDF OR paste question text for NLP extraction & review."""
+    active_tab = "pdf"
+    form = OldPaperUploadForm()
+    paste_form = PasteQuestionsForm()
 
-    if request.method == "POST" and form.is_valid():
-        default_marks = form.cleaned_data["default_marks"]
-        old_paper = form.save(commit=False)
-        old_paper.uploaded_by = request.user
-        old_paper.save()
+    if request.method == "POST":
+        if request.POST.get("import_mode") == "paste":
+            active_tab = "paste"
+            paste_form = PasteQuestionsForm(request.POST)
+            if paste_form.is_valid():
+                subject = paste_form.cleaned_data["subject"]
+                default_marks = paste_form.cleaned_data["default_marks"]
+                raw_text = paste_form.cleaned_data["raw_text"]
+                extracted = split_text_into_questions(raw_text, default_marks=default_marks)
+                if not extracted:
+                    messages.error(
+                        request,
+                        "No valid questions detected in the pasted text. "
+                        "Try numbering each question (e.g., 1. Define DBMS...).",
+                    )
+                else:
+                    request.session[REVIEW_SESSION_KEY] = _build_review_draft(
+                        subject=subject,
+                        extracted=extracted,
+                        paper_id=None,
+                    )
+                    messages.success(
+                        request,
+                        f"Extracted {len(extracted)} candidate question(s) from pasted text. "
+                        "Review and adjust tags before saving.",
+                    )
+                    return redirect("qpaper:review_extracted")
+        else:
+            form = OldPaperUploadForm(request.POST, request.FILES)
+            if form.is_valid():
+                default_marks = form.cleaned_data["default_marks"]
+                old_paper = form.save(commit=False)
+                old_paper.uploaded_by = request.user
+                old_paper.save()
 
-        try:
-            old_paper.pdf_file.open("rb")
-            extracted = extract_questions_from_pdf(old_paper.pdf_file, default_marks=default_marks)
-            old_paper.pdf_file.close()
-        except ValueError as exc:
-            # Clean up invalid/scanned upload so no orphan file remains
-            old_paper.pdf_file.delete(save=False)
-            old_paper.delete()
-            messages.error(request, str(exc))
-            return render(
-                request,
-                "qpaper/upload_paper.html",
-                {
-                    "form": form,
-                    "old_papers": OldQuestionPaper.objects.select_related("subject").all()[:20],
-                    "has_draft": REVIEW_SESSION_KEY in request.session,
-                },
-            )
-
-        existing_pairs = _existing_question_pairs(old_paper.subject)
-        draft_items = []
-        for idx, item in enumerate(extracted):
-            matches = find_similar_questions(item["question_text"], existing_pairs, limit=1)
-            best = matches[0] if matches else None
-            draft_items.append(
-                {
-                    "index": idx,
-                    "question_text": item["question_text"],
-                    "marks": item["marks"],
-                    "difficulty": item["difficulty"],
-                    "keywords": item["keywords"],
-                    "unit_number": min(item["unit_number"], old_paper.subject.total_units),
-                    "match_id": best.question_id if best else None,
-                    "match_text": best.question_text[:140] if best else "",
-                    "match_score": round(best.score * 100) if best else 0,
-                    "is_near_duplicate": best.is_near_duplicate if best else False,
-                }
-            )
-
-        request.session[REVIEW_SESSION_KEY] = {
-            "paper_id": old_paper.id,
-            "subject_id": old_paper.subject_id,
-            "items": draft_items,
-        }
-        messages.success(
-            request,
-            f"Extracted {len(draft_items)} candidate question(s) from the PDF. "
-            "Review and adjust tags before saving to the question bank.",
-        )
-        return redirect("qpaper:review_extracted")
+                try:
+                    old_paper.pdf_file.open("rb")
+                    extracted, used_ocr = extract_questions_from_pdf_with_meta(
+                        old_paper.pdf_file, default_marks=default_marks
+                    )
+                    old_paper.pdf_file.close()
+                except ValueError as exc:
+                    # Clean up invalid/scanned upload so no orphan file remains
+                    old_paper.pdf_file.delete(save=False)
+                    old_paper.delete()
+                    messages.error(request, str(exc))
+                else:
+                    request.session[REVIEW_SESSION_KEY] = _build_review_draft(
+                        subject=old_paper.subject,
+                        extracted=extracted,
+                        paper_id=old_paper.id,
+                    )
+                    if used_ocr:
+                        messages.warning(
+                            request,
+                            f"Scanned PDF detected — extracted {len(extracted)} question(s) using offline OCR. "
+                            "Please check spelling, marks, and units carefully before saving.",
+                        )
+                    else:
+                        messages.success(
+                            request,
+                            f"Extracted {len(extracted)} candidate question(s) from the PDF. "
+                            "Review and adjust tags before saving to the question bank.",
+                        )
+                    return redirect("qpaper:review_extracted")
 
     return render(
         request,
         "qpaper/upload_paper.html",
         {
             "form": form,
+            "paste_form": paste_form,
+            "active_tab": active_tab,
             "old_papers": OldQuestionPaper.objects.select_related("subject").all()[:20],
             "has_draft": REVIEW_SESSION_KEY in request.session,
         },
@@ -156,21 +194,28 @@ def upload_old_paper_view(request):
 
 @role_required(User.Role.STUDENT)
 def review_extracted_view(request):
-    """Editable review screen before committing extracted PDF questions to MySQL."""
+    """Editable review screen before committing extracted questions to MySQL."""
     draft = request.session.get(REVIEW_SESSION_KEY)
     if not draft:
-        messages.info(request, "No extracted PDF draft found. Upload a question paper PDF first.")
+        messages.info(request, "No extracted draft found. Upload a PDF or paste questions first.")
         return redirect("qpaper:upload_paper")
 
-    old_paper = get_object_or_404(OldQuestionPaper.objects.select_related("subject"), pk=draft["paper_id"])
-    subject = old_paper.subject
+    old_paper = None
+    if draft.get("paper_id") is not None:
+        old_paper = get_object_or_404(
+            OldQuestionPaper.objects.select_related("subject"), pk=draft["paper_id"]
+        )
+        subject = old_paper.subject
+    else:
+        subject = get_object_or_404(Subject, pk=draft["subject_id"])
+
     items = draft["items"]
     unit_range = list(range(1, subject.total_units + 1))
 
     if request.method == "POST":
         if request.POST.get("action") == "discard":
             request.session.pop(REVIEW_SESSION_KEY, None)
-            messages.info(request, "Extraction draft discarded. The uploaded PDF remains in history.")
+            messages.info(request, "Extraction draft discarded.")
             return redirect("qpaper:upload_paper")
 
         saved_count = 0
@@ -416,11 +461,32 @@ def analytics_view(request):
 
 @role_required(User.Role.STUDENT)
 def generate_paper_view(request):
-    """Configure a paper blueprint and generate a balanced, non-repetitive paper."""
-    initial = {}
+    """Configure a paper blueprint and generate strictly from uploaded PDF questions by default."""
+    from django.db.models import Count
+
+    initial: dict = {"uploaded_pdf_only": True}
     default_subject = Subject.objects.filter(code="BCA301").first() or Subject.objects.first()
     if default_subject:
         initial["subject"] = default_subject
+        # Smartly prefill section marks based on uploaded PDF questions if available
+        pdf_marks = list(
+            Question.objects.filter(subject=default_subject, old_paper__isnull=False)
+            .values("marks")
+            .annotate(cnt=Count("id"))
+            .order_by("marks")
+        )
+        if pdf_marks:
+            defaults = [
+                ("part_a_marks", "part_a_count"),
+                ("part_b_marks", "part_b_count"),
+                ("part_c_marks", "part_c_count"),
+            ]
+            for idx, (m_key, c_key) in enumerate(defaults):
+                if idx < len(pdf_marks):
+                    initial[m_key] = pdf_marks[idx]["marks"]
+                    initial[c_key] = min(pdf_marks[idx]["cnt"], 5)
+                else:
+                    initial[c_key] = 0
 
     form = PaperGeneratorForm(request.POST or None, initial=initial)
 
@@ -431,6 +497,7 @@ def generate_paper_view(request):
             SectionSpec("Part B", data["part_b_count"], data["part_b_marks"]),
             SectionSpec("Part C", data["part_c_count"], data["part_c_marks"]),
         ]
+        source_paper_ids = [p.id for p in data["source_papers"]] or None
         try:
             paper = generate_question_paper(
                 subject=data["subject"],
@@ -442,6 +509,8 @@ def generate_paper_view(request):
                 medium_pct=data["medium_pct"],
                 hard_pct=data["hard_pct"],
                 avoid_last_paper=data["avoid_last_paper"],
+                uploaded_pdf_only=data["uploaded_pdf_only"],
+                source_paper_ids=source_paper_ids,
                 generated_by=request.user,
             )
         except ValueError as exc:
@@ -459,17 +528,21 @@ def generate_paper_view(request):
                 )
             return redirect("qpaper:paper_preview", pk=paper.pk)
 
-    # Helpful bank availability summary per subject
+    # Dynamic bank readiness breakdown showing Uploaded PDF counts vs Total
     subject_summaries = []
     for subj in Subject.objects.select_related("course").all():
-        qs = Question.objects.filter(subject=subj)
+        pdf_qs = Question.objects.filter(subject=subj, old_paper__isnull=False)
+        marks_breakdown = list(
+            pdf_qs.values("marks").annotate(cnt=Count("id")).order_by("marks")
+        )
+        pdf_total = pdf_qs.count()
+        all_total = Question.objects.filter(subject=subj).count()
         subject_summaries.append(
             {
                 "subject": subj,
-                "total": qs.count(),
-                "m2": qs.filter(marks=2).count(),
-                "m5": qs.filter(marks=5).count(),
-                "m10": qs.filter(marks=10).count(),
+                "pdf_total": pdf_total,
+                "excluded_total": max(all_total - pdf_total, 0),
+                "marks_breakdown": marks_breakdown,
             }
         )
 
@@ -519,6 +592,7 @@ def paper_regenerate_view(request, pk: int):
         SectionSpec(sec["name"], len(sec["items"]), sec["marks_each"])
         for sec in summary["sections"]
     ]
+    all_from_pdf = all(e.question.old_paper_id is not None for e in summary["entries"])
     try:
         new_paper = generate_question_paper(
             subject=source.subject,
@@ -530,6 +604,7 @@ def paper_regenerate_view(request, pk: int):
             medium_pct=source.medium_pct,
             hard_pct=source.hard_pct,
             avoid_last_paper=True,
+            uploaded_pdf_only=all_from_pdf,
             generated_by=request.user,
         )
     except ValueError as exc:

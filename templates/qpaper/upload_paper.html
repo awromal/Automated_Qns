@@ -9,7 +9,7 @@
       <span class="role-badge mb-2">pdfplumber + NLP Rules</span>
       <h1 class="h2 mb-1">Upload Old Question Paper</h1>
       <p class="text-secondary mb-0">
-        Upload a text-based PDF. Questions are extracted, tagged with Easy/Medium/Hard difficulty, and checked for similarity before saving.
+        Drag &amp; drop a PDF, choose a file from your computer, or paste question paper text directly.
       </p>
     </div>
     <div class="d-flex flex-wrap gap-2">
@@ -21,39 +21,166 @@
   </div>
 
   <div class="row g-4">
-    <div class="col-12 col-lg-6">
+    <div class="col-12 col-lg-7">
       <section class="surface-card p-4" aria-labelledby="upload-form-heading">
-        <h2 id="upload-form-heading" class="h5 mb-3">Extract from PDF</h2>
+        <ul class="nav nav-pills mb-4 gap-2" role="tablist">
+          <li class="nav-item" role="presentation">
+            <button
+              class="nav-link {% if active_tab != 'paste' %}active{% endif %}"
+              id="tab-pdf"
+              data-bs-toggle="pill"
+              data-bs-target="#panel-pdf"
+              type="button"
+              role="tab"
+              aria-controls="panel-pdf"
+              aria-selected="{% if active_tab != 'paste' %}true{% else %}false{% endif %}"
+            >Upload PDF File</button>
+          </li>
+          <li class="nav-item" role="presentation">
+            <button
+              class="nav-link {% if active_tab == 'paste' %}active{% endif %}"
+              id="tab-paste"
+              data-bs-toggle="pill"
+              data-bs-target="#panel-paste"
+              type="button"
+              role="tab"
+              aria-controls="panel-paste"
+              aria-selected="{% if active_tab == 'paste' %}true{% else %}false{% endif %}"
+            >Paste Question Text</button>
+          </li>
+        </ul>
 
-        <form method="post" action="{% url 'qpaper:upload_paper' %}" enctype="multipart/form-data" novalidate>
-          {% csrf_token %}
+        <div class="tab-content">
+          <!-- Tab 1: Upload PDF with Drag-and-Drop -->
+          <div
+            class="tab-pane fade {% if active_tab != 'paste' %}show active{% endif %}"
+            id="panel-pdf"
+            role="tabpanel"
+            aria-labelledby="tab-pdf"
+          >
+            <h2 id="upload-form-heading" class="h5 mb-3">Extract from PDF</h2>
 
-          {% for field in form %}
-            <div class="mb-3">
-              <label class="form-label" for="{{ field.id_for_label }}">
-                {{ field.label }}{% if field.field.required %} <span aria-hidden="true">*</span>{% endif %}
-              </label>
-              {{ field }}
-              {% if field.help_text %}
-                <div class="form-text small">{{ field.help_text }}</div>
-              {% endif %}
-              {% if field.errors %}
-                <div class="text-danger small mt-1" role="alert">{{ field.errors|join:", " }}</div>
-              {% endif %}
-            </div>
-          {% endfor %}
+            <form method="post" action="{% url 'qpaper:upload_paper' %}" enctype="multipart/form-data" novalidate>
+              {% csrf_token %}
+              <input type="hidden" name="import_mode" value="pdf">
 
-          <p class="small text-secondary mb-4">
-            Scanned or image-only PDFs cannot be parsed without OCR. For scanned papers, use
-            <a href="{% url 'qpaper:question_add' %}">manual question entry</a>. Maximum file size: 10 MB.
-          </p>
+              <div class="row g-3 mb-3">
+                <div class="col-12 col-md-5">
+                  <label class="form-label" for="{{ form.subject.id_for_label }}">
+                    Subject <span aria-hidden="true">*</span>
+                  </label>
+                  {{ form.subject }}
+                  {% if form.subject.errors %}
+                    <div class="text-danger small mt-1" role="alert">{{ form.subject.errors|join:", " }}</div>
+                  {% endif %}
+                </div>
+                <div class="col-6 col-md-3">
+                  <label class="form-label" for="{{ form.exam_year.id_for_label }}">
+                    Exam year <span aria-hidden="true">*</span>
+                  </label>
+                  {{ form.exam_year }}
+                  {% if form.exam_year.errors %}
+                    <div class="text-danger small mt-1" role="alert">{{ form.exam_year.errors|join:", " }}</div>
+                  {% endif %}
+                </div>
+                <div class="col-6 col-md-4">
+                  <label class="form-label" for="{{ form.default_marks.id_for_label }}">Default marks</label>
+                  {{ form.default_marks }}
+                  {% if form.default_marks.errors %}
+                    <div class="text-danger small mt-1" role="alert">{{ form.default_marks.errors|join:", " }}</div>
+                  {% endif %}
+                </div>
+              </div>
 
-          <button type="submit" class="btn-primary-app w-100">Extract &amp; Analyze Questions</button>
-        </form>
+              <div class="mb-3">
+                <label class="form-label" for="{{ form.pdf_file.id_for_label }}">
+                  PDF file <span aria-hidden="true">*</span>
+                </label>
+                <div class="pdf-dropzone" data-dropzone>
+                  <svg class="pdf-dropzone__icon" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+                    <polyline points="17 8 12 3 7 8"></polyline>
+                    <line x1="12" y1="3" x2="12" y2="15"></line>
+                  </svg>
+                  <div class="fw-semibold">Drop your PDF here, or click to browse</div>
+                  <div class="small text-secondary">Text-based or scanned PDF (auto OCR, up to 12 pages) &middot; Max 10 MB</div>
+                  <div class="pdf-dropzone__file" data-dropzone-status aria-live="polite">No file chosen yet.</div>
+                  <input
+                    type="file"
+                    name="{{ form.pdf_file.html_name }}"
+                    id="{{ form.pdf_file.id_for_label }}"
+                    accept=".pdf,application/pdf"
+                    class="pdf-dropzone__input"
+                    required
+                  >
+                </div>
+                {% if form.pdf_file.errors %}
+                  <div class="text-danger small mt-2" role="alert">{{ form.pdf_file.errors|join:", " }}</div>
+                {% endif %}
+              </div>
+
+              <div class="mb-3">
+                <label class="form-label" for="{{ form.notes.id_for_label }}">Notes (optional)</label>
+                {{ form.notes }}
+              </div>
+
+              <p class="small text-secondary mb-4">
+                If clicking browse doesn't open a file window inside the embedded preview, open
+                <code>http://127.0.0.1:8001/qpaper/upload/</code> in your regular browser (Chrome/Edge)
+                or switch to the <strong>Paste Question Text</strong> tab above.
+              </p>
+
+              <button type="submit" class="btn-primary-app w-100">Extract &amp; Analyze PDF</button>
+            </form>
+          </div>
+
+          <!-- Tab 2: Paste Question Paper Text -->
+          <div
+            class="tab-pane fade {% if active_tab == 'paste' %}show active{% endif %}"
+            id="panel-paste"
+            role="tabpanel"
+            aria-labelledby="tab-paste"
+          >
+            <h2 class="h5 mb-3">Paste Question Paper Text</h2>
+
+            <form method="post" action="{% url 'qpaper:upload_paper' %}" novalidate>
+              {% csrf_token %}
+              <input type="hidden" name="import_mode" value="paste">
+
+              <div class="row g-3 mb-3">
+                <div class="col-12 col-md-7">
+                  <label class="form-label" for="{{ paste_form.subject.id_for_label }}">
+                    Subject <span aria-hidden="true">*</span>
+                  </label>
+                  {{ paste_form.subject }}
+                </div>
+                <div class="col-12 col-md-5">
+                  <label class="form-label" for="{{ paste_form.default_marks.id_for_label }}">Default marks</label>
+                  {{ paste_form.default_marks }}
+                </div>
+              </div>
+
+              <div class="mb-4">
+                <label class="form-label" for="{{ paste_form.raw_text.id_for_label }}">
+                  {{ paste_form.raw_text.label }} <span aria-hidden="true">*</span>
+                </label>
+                {{ paste_form.raw_text }}
+                {% if paste_form.raw_text.errors %}
+                  <div class="text-danger small mt-1" role="alert">{{ paste_form.raw_text.errors|join:", " }}</div>
+                {% endif %}
+                <div class="form-text small">
+                  Copy questions from any PDF, Word doc, or scanned paper. Include numbers like <code>1.</code> and optional marks like <code>[5 Marks]</code>.
+                </div>
+              </div>
+
+              <button type="submit" class="btn-primary-app w-100">Analyze Pasted Questions</button>
+            </form>
+          </div>
+        </div>
       </section>
     </div>
 
-    <div class="col-12 col-lg-6">
+    <div class="col-12 col-lg-5">
       <section class="surface-card p-4 h-100" aria-labelledby="history-heading">
         <h2 id="history-heading" class="h5 mb-3">Uploaded Papers History</h2>
         {% if old_papers %}

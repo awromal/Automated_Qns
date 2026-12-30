@@ -16,6 +16,7 @@ from .models import GeneratedPaper, OldQuestionPaper, Question
 from .nlp_utils import (
     classify_difficulty,
     extract_questions_from_pdf,
+    extract_questions_from_pdf_with_meta,
     find_similar_questions,
     split_text_into_questions,
 )
@@ -59,6 +60,26 @@ class NLPUtilsTests(TestCase):
         self.assertEqual(parsed[2]["marks"], 10)
         self.assertEqual(parsed[2]["difficulty"], "HARD")
 
+    def test_split_text_detects_section_marks_and_cleans_ocr_headers(self):
+        sample_text = """
+        II Semester B.C.A. (NEP) Degree Examination, October - 2022
+        Instructions to Candidates:
+        SECTION-A
+        Answer any five questions. (5 × 2 = 10)
+        1. Define Database and Database Management system.
+        2. List data types allowed in SQL. 6。 What is concurrency control? SECTION-B
+        Answer any four questions. (4 x 6 = 24)
+        3. Explain the main characteristics of Database approach.
+        """
+        parsed = split_text_into_questions(sample_text, default_marks=8)
+        self.assertEqual(len(parsed), 4)
+        self.assertEqual(parsed[0]["marks"], 2)
+        self.assertEqual(parsed[1]["marks"], 2)
+        self.assertEqual(parsed[2]["marks"], 2)
+        self.assertEqual(parsed[3]["marks"], 6)
+        self.assertNotIn("SECTION-B", parsed[2]["question_text"])
+        self.assertNotIn("Instructions to Candidates", parsed[0]["question_text"])
+
     def test_find_similar_questions_detects_duplicates_and_skips_unrelated(self):
         existing = [
             (1, "Explain 1NF, 2NF, and 3NF normalization with suitable examples."),
@@ -85,8 +106,9 @@ class NLPUtilsTests(TestCase):
         )
         self.assertEqual(unrelated, [])
 
+    @patch("qpaper.nlp_utils._extract_text_via_ocr", return_value="")
     @patch("pdfplumber.open")
-    def test_extract_questions_from_scanned_empty_pdf_raises_value_error(self, mock_open):
+    def test_extract_questions_from_scanned_empty_pdf_raises_value_error(self, mock_open, _mock_ocr):
         mock_pdf = MagicMock()
         mock_page = MagicMock()
         mock_page.extract_text.return_value = "   "
@@ -95,6 +117,28 @@ class NLPUtilsTests(TestCase):
 
         with self.assertRaisesMessage(ValueError, "scanned or image-only"):
             extract_questions_from_pdf(BytesIO(b"%PDF-1.4 empty"))
+
+    @patch(
+        "qpaper.nlp_utils._extract_text_via_ocr",
+        return_value=(
+            "1. Define operating system and state its goals. [2 Marks]\n"
+            "2. Analyze deadlock avoidance algorithms. [10 Marks]"
+        ),
+    )
+    @patch("pdfplumber.open")
+    def test_extract_questions_uses_ocr_fallback_for_scanned_pdf(self, mock_open, mock_ocr):
+        mock_pdf = MagicMock()
+        mock_page = MagicMock()
+        mock_page.extract_text.return_value = ""
+        mock_pdf.pages = [mock_page]
+        mock_open.return_value.__enter__.return_value = mock_pdf
+
+        items, used_ocr = extract_questions_from_pdf_with_meta(BytesIO(b"%PDF-1.4 scanned"))
+        self.assertTrue(used_ocr)
+        self.assertTrue(mock_ocr.called)
+        self.assertEqual(len(items), 2)
+        self.assertEqual(items[0]["difficulty"], "EASY")
+        self.assertEqual(items[1]["difficulty"], "HARD")
 
     @patch("pdfplumber.open")
     def test_extract_questions_from_valid_text_pdf(self, mock_open):
@@ -192,7 +236,7 @@ class QpaperViewsAndFormsTests(TestCase):
         q1.refresh_from_db()
         self.assertEqual(q1.frequency_count, 2)
 
-    @patch("qpaper.views.extract_questions_from_pdf")
+    @patch("qpaper.views.extract_questions_from_pdf_with_meta")
     def test_pdf_upload_and_review_saves_and_merges(self, mock_extract):
         self.client.force_login(self.student)
         existing_q = Question.objects.create(
@@ -202,22 +246,25 @@ class QpaperViewsAndFormsTests(TestCase):
             difficulty="EASY",
             question_text="Define DBMS and list two advantages.",
         )
-        mock_extract.return_value = [
-            {
-                "question_text": "Define DBMS and list two advantages.",
-                "marks": 2,
-                "difficulty": "EASY",
-                "keywords": "dbms, advantages",
-                "unit_number": 1,
-            },
-            {
-                "question_text": "Design an ER diagram for a hospital database.",
-                "marks": 10,
-                "difficulty": "HARD",
-                "keywords": "diagram, hospital, database",
-                "unit_number": 1,
-            },
-        ]
+        mock_extract.return_value = (
+            [
+                {
+                    "question_text": "Define DBMS and list two advantages.",
+                    "marks": 2,
+                    "difficulty": "EASY",
+                    "keywords": "dbms, advantages",
+                    "unit_number": 1,
+                },
+                {
+                    "question_text": "Design an ER diagram for a hospital database.",
+                    "marks": 10,
+                    "difficulty": "HARD",
+                    "keywords": "diagram, hospital, database",
+                    "unit_number": 1,
+                },
+            ],
+            False,
+        )
 
         valid_pdf = SimpleUploadedFile(
             "dbms_2024.pdf",
@@ -255,6 +302,44 @@ class QpaperViewsAndFormsTests(TestCase):
         # Clean up uploaded test file
         for paper in OldQuestionPaper.objects.all():
             paper.pdf_file.delete(save=False)
+
+    def test_paste_question_text_flow_saves_without_pdf_file(self):
+        self.client.force_login(self.student)
+        paste_resp = self.client.post(
+            reverse("qpaper:upload_paper"),
+            {
+                "import_mode": "paste",
+                "subject": self.subject.id,
+                "default_marks": 5,
+                "raw_text": (
+                    "1. Define functional dependency. [2 Marks]\n"
+                    "2. Explain normalization forms. [5 Marks]"
+                ),
+            },
+        )
+        self.assertRedirects(paste_resp, reverse("qpaper:review_extracted"))
+
+        review_resp = self.client.post(
+            reverse("qpaper:review_extracted"),
+            {
+                "action": "save",
+                "include_0": "on",
+                "text_0": "Define functional dependency.",
+                "unit_0": "4",
+                "marks_0": "2",
+                "difficulty_0": "EASY",
+                "mode_0": "save",
+                "include_1": "on",
+                "text_1": "Explain normalization forms.",
+                "unit_1": "4",
+                "marks_1": "5",
+                "difficulty_1": "MEDIUM",
+                "mode_1": "save",
+            },
+        )
+        self.assertEqual(review_resp.status_code, 302)
+        self.assertEqual(Question.objects.count(), 2)
+        self.assertEqual(OldQuestionPaper.objects.count(), 0)
 
     def test_edit_delete_and_analytics_views(self):
         self.client.force_login(self.student)
@@ -320,6 +405,7 @@ class PaperGenerationAndPDFTests(TestCase):
             easy_pct=30,
             medium_pct=50,
             hard_pct=20,
+            uploaded_pdf_only=False,
             generated_by=self.student,
             seed=42,
         )
@@ -349,6 +435,7 @@ class PaperGenerationAndPDFTests(TestCase):
             easy_pct=0,
             medium_pct=100,
             hard_pct=0,
+            uploaded_pdf_only=False,
             seed=1,
         )
         self.assertEqual(paper.total_marks, 5)
@@ -386,6 +473,7 @@ class PaperGenerationAndPDFTests(TestCase):
             subject=self.subject,
             title="Special Chars <Test & Check>",
             sections=[SectionSpec("Part A", 5, 2)],
+            uploaded_pdf_only=False,
             seed=7,
         )
         pdf_bytes = build_question_paper_pdf(paper)
@@ -437,3 +525,47 @@ class PaperGenerationAndPDFTests(TestCase):
         self.client.force_login(self.staff)
         forbidden = self.client.get(reverse("qpaper:generate_paper"))
         self.assertEqual(forbidden.status_code, 403)
+
+    def test_generator_uploaded_pdf_only_excludes_seeded_questions(self):
+        pdf = OldQuestionPaper.objects.create(
+            subject=self.subject,
+            exam_year=2024,
+            pdf_file="old_papers/sample_2024.pdf",
+            uploaded_by=self.student,
+        )
+        pdf_q1 = Question.objects.create(
+            old_paper=pdf,
+            subject=self.subject,
+            unit_number=1,
+            marks=8,
+            difficulty="EASY",
+            question_text="Define relational schema from uploaded PDF.",
+        )
+        pdf_q2 = Question.objects.create(
+            old_paper=pdf,
+            subject=self.subject,
+            unit_number=2,
+            marks=8,
+            difficulty="MEDIUM",
+            question_text="Explain SQL joins from uploaded PDF.",
+        )
+
+        # Default uploaded_pdf_only=True ignores seeded 2/5/10-mark questions
+        paper = generate_question_paper(
+            subject=self.subject,
+            title="PDF Only Paper",
+            sections=[SectionSpec("Part A", 2, 8)],
+            seed=1,
+        )
+        picked_ids = set(paper.paper_questions.values_list("question_id", flat=True))
+        self.assertEqual(picked_ids, {pdf_q1.id, pdf_q2.id})
+
+        # Asking for seeded-only marks (2M) fails cleanly when uploaded_pdf_only=True
+        with self.assertRaisesMessage(ValueError, "Could not match any questions"):
+            generate_question_paper(
+                subject=self.subject,
+                title="Should Ignore Seeded",
+                sections=[SectionSpec("Part A", 2, 2)],
+                uploaded_pdf_only=True,
+                seed=1,
+            )

@@ -79,19 +79,33 @@ DIFFICULTY_VERBS: dict[str, tuple[str, ...]] = {
 HEADER_NOISE_PATTERNS = (
     r"^university\b",
     r"^examination\b",
+    r"^(?:i|ii|iii|iv|v|vi|vii|viii)\s+semester\b",
+    r"\bdegree\s+examination\b",
+    r"\binstructions\s+to\s+candidates\b",
     r"^time\s*[:\-]",
-    r"^max(?:imum)?\s*marks\b",
+    r"^duration\s*[:\-]",
+    r"^max(?:imum)?\.?\s*marks\b",
     r"^total\s*marks\b",
-    r"^part\s+[a-z]\b",
-    r"^section\s+[a-z0-9]\b",
+    r"^part[\s\-]+[a-z]\b",
+    r"^section[\s\-]+[a-z0-9]\b",
     r"^answer\s+(?:all|any)\b",
     r"^note\s*[:\-]",
     r"^page\s+\d+",
     r"^reg(?:ister)?\.?\s*no\b",
     r"^semester\b",
-    r"^bca\b",
-    r"^\(\s*\d+\s*x\s*\d+",
+    r"^b\.?c\.?a\.?\b",
+    r"^\(\s*\d+\s*[x\*]\s*\d+",
     r"^or$",
+)
+
+# Section header detection (e.g. "SECTION-A", "PART B")
+SECTION_HEADER_RE = re.compile(r"\b(?:SECTION|PART)[\s\-]+[A-Z0-9]\b", re.IGNORECASE)
+
+# Section-level marks hints: "(5 x 2 = 10)", "5*2=10", "2 marks each", "carries 6 marks"
+SECTION_MULTIPLY_MARKS_RE = re.compile(r"(\d{1,2})\s*[x\*]\s*(\d{1,2})\s*=\s*(\d{1,3})", re.IGNORECASE)
+SECTION_EACH_MARKS_RE = re.compile(
+    r"(?:(\d{1,2})\s*marks?\s*each|each\s*(?:question\s*)?carries\s*(\d{1,2})\s*marks?)",
+    re.IGNORECASE,
 )
 
 # Leading question number markers: "Q1.", "1.", "1)", "(1)", "(a)", "a)"
@@ -99,6 +113,9 @@ QUESTION_START_RE = re.compile(
     r"^\s*(?:Q(?:uestion)?\.?\s*\d{1,3}[\.\):\-]\s*|\d{1,3}[\.\)]\s+|\(\d{1,3}\)\s+|\([a-zA-Z]\)\s+|[a-zA-Z][\.\)]\s+)",
     re.IGNORECASE,
 )
+
+# Inline split when OCR merges two numbered questions on one line: "...SQL. 6. What is..."
+INLINE_NEXT_QUESTION_RE = re.compile(r"(?<=[\?\.\!])\s+(?=(?:Q\.?\s*)?\d{1,3}[\.\)]\s+[A-Z])")
 
 # Inline marks hint like "[2 Marks]", "(5 marks)", "[10]", "(2M)"
 MARKS_HINT_RE = re.compile(
@@ -210,7 +227,7 @@ def _is_noise_line(line: str) -> bool:
     if len(stripped) < 4:
         return True
     lower = stripped.lower()
-    return any(re.match(pat, lower) for pat in HEADER_NOISE_PATTERNS)
+    return any(re.search(pat, lower) for pat in HEADER_NOISE_PATTERNS)
 
 
 def _extract_marks_and_clean(text: str, default_marks: int = 5) -> tuple[str, int]:
@@ -229,22 +246,91 @@ def _extract_marks_and_clean(text: str, default_marks: int = 5) -> tuple[str, in
     return text, marks
 
 
+def _detect_section_marks(line: str) -> int | None:
+    """Extract per-question marks from section instructions like '(5 x 2 = 10)' or '2 marks each'."""
+    each_match = SECTION_EACH_MARKS_RE.search(line)
+    if each_match:
+        raw_num = each_match.group(1) or each_match.group(2)
+        if raw_num and 1 <= int(raw_num) <= 50:
+            return int(raw_num)
+
+    mult_match = SECTION_MULTIPLY_MARKS_RE.search(line)
+    if mult_match:
+        count, per_q, total = int(mult_match.group(1)), int(mult_match.group(2)), int(mult_match.group(3))
+        if count * per_q == total and 1 <= per_q <= 50:
+            return per_q
+    return None
+
+
+def _normalize_ocr_line(line: str) -> str:
+    """Normalize common OCR punctuation artifacts before splitting lines."""
+    return (
+        line.replace("。", ".")
+        .replace("×", "x")
+        .replace("：", ":")
+        .replace("（", "(")
+        .replace("）", ")")
+        .strip()
+    )
+
+
+def _preprocess_paper_lines(raw_text: str) -> list[str]:
+    """Break lines cleanly at inline SECTION headers and merged numbered questions."""
+    processed: list[str] = []
+    for raw_line in raw_text.splitlines():
+        line = _normalize_ocr_line(raw_line)
+        if not line:
+            continue
+        # Separate trailing/embedded "SECTION-B" onto its own line
+        parts = re.split(r"(\b(?:SECTION|PART)[\s\-]+[A-Z0-9]\b)", line, flags=re.IGNORECASE)
+        for part in parts:
+            part = part.strip()
+            if not part:
+                continue
+            for sub in INLINE_NEXT_QUESTION_RE.split(part):
+                sub = sub.strip()
+                if sub:
+                    processed.append(sub)
+    return processed
+
+
 def split_text_into_questions(raw_text: str, default_marks: int = 5) -> list[dict]:
-    """Split extracted exam paper text into candidate structured questions."""
+    """Split extracted exam paper text into candidate structured questions.
+
+    Tracks section-level mark rules (e.g., 'SECTION-A (5 x 2 = 10)') so questions
+    inherit the right marks even when individual lines do not repeat '[2 Marks]'.
+    """
     if not raw_text or not raw_text.strip():
         return []
 
-    lines = [ln.strip() for ln in raw_text.splitlines() if ln.strip()]
-    blocks: list[str] = []
+    lines = _preprocess_paper_lines(raw_text)
+    blocks: list[tuple[str, int]] = []
     current_lines: list[str] = []
+    current_marks = default_marks
+
+    def _flush():
+        nonlocal current_lines
+        if current_lines:
+            blocks.append((" ".join(current_lines), current_marks))
+            current_lines = []
 
     for line in lines:
-        if _is_noise_line(line):
+        sec_marks = _detect_section_marks(line)
+        is_section_line = bool(SECTION_HEADER_RE.match(line))
+
+        if is_section_line or _is_noise_line(line):
+            _flush()
+            if sec_marks is not None:
+                current_marks = sec_marks
+            continue
+
+        if sec_marks is not None and len(line.split()) <= 10:
+            _flush()
+            current_marks = sec_marks
             continue
 
         if QUESTION_START_RE.match(line):
-            if current_lines:
-                blocks.append(" ".join(current_lines))
+            _flush()
             stripped_start = QUESTION_START_RE.sub("", line).strip()
             current_lines = [stripped_start] if stripped_start else []
         elif current_lines:
@@ -253,13 +339,12 @@ def split_text_into_questions(raw_text: str, default_marks: int = 5) -> list[dic
             # Handles unnumbered single-line questions cleanly
             current_lines = [line]
 
-    if current_lines:
-        blocks.append(" ".join(current_lines))
+    _flush()
 
     results: list[dict] = []
     seen_clean: set[str] = set()
-    for block in blocks:
-        text, marks = _extract_marks_and_clean(block, default_marks=default_marks)
+    for block_text, fallback_marks in blocks:
+        text, marks = _extract_marks_and_clean(block_text, default_marks=fallback_marks)
         if len(text) < 10 or len(text.split()) < 3:
             continue
         cleaned = clean_text(text)
@@ -278,11 +363,105 @@ def split_text_into_questions(raw_text: str, default_marks: int = 5) -> list[dic
     return results
 
 
-def extract_questions_from_pdf(pdf_file, default_marks: int = 5) -> list[dict]:
-    """Extract text from a digital PDF with pdfplumber and parse questions.
+MAX_OCR_PAGES = 12
+_ocr_engine = None
 
-    Raises ValueError with a clear user-facing message for scanned/empty PDFs
-    or unreadable files.
+
+def _get_ocr_engine():
+    """Lazily initialize the offline RapidOCR engine once per process."""
+    global _ocr_engine
+    if _ocr_engine is None:
+        from rapidocr_onnxruntime import RapidOCR
+
+        _ocr_engine = RapidOCR()
+    return _ocr_engine
+
+
+def _group_ocr_boxes_into_lines(ocr_result) -> str:
+    """Sort OCR bounding boxes top-to-bottom and left-to-right into lines."""
+    if not ocr_result:
+        return ""
+
+    items = []
+    for entry in ocr_result:
+        if not entry or len(entry) < 2:
+            continue
+        box, text = entry[0], str(entry[1]).strip()
+        if not text:
+            continue
+        xs = [pt[0] for pt in box]
+        ys = [pt[1] for pt in box]
+        height = max(ys) - min(ys)
+        items.append(
+            {
+                "x": min(xs),
+                "y": (min(ys) + max(ys)) / 2.0,
+                "h": max(height, 10.0),
+                "text": text,
+            }
+        )
+
+    items.sort(key=lambda item: (item["y"], item["x"]))
+
+    lines: list[list[dict]] = []
+    for item in items:
+        placed = False
+        for line in reversed(lines):
+            ref_y = line[0]["y"]
+            tol = max(line[0]["h"], item["h"]) * 0.65
+            if abs(item["y"] - ref_y) <= tol:
+                line.append(item)
+                placed = True
+                break
+        if not placed:
+            lines.append([item])
+
+    output_lines = []
+    for line in lines:
+        line.sort(key=lambda it: it["x"])
+        output_lines.append(" ".join(it["text"] for it in line))
+    return "\n".join(output_lines)
+
+
+def _extract_text_via_ocr(pdf_file) -> str:
+    """Render scanned PDF pages via pypdfium2 and read text with RapidOCR."""
+    import numpy as np
+    import pypdfium2 as pdfium
+
+    try:
+        pdf_file.seek(0)
+    except Exception:
+        pass
+    raw_bytes = pdf_file.read()
+    if not raw_bytes:
+        return ""
+
+    ocr = _get_ocr_engine()
+    doc = pdfium.PdfDocument(raw_bytes)
+    try:
+        page_count = min(len(doc), MAX_OCR_PAGES)
+        page_texts = []
+        for idx in range(page_count):
+            page = doc[idx]
+            try:
+                bitmap = page.render(scale=2.0)
+                pil_img = bitmap.to_pil().convert("RGB")
+                result, _ = ocr(np.array(pil_img))
+                page_texts.append(_group_ocr_boxes_into_lines(result))
+            finally:
+                page.close()
+    finally:
+        doc.close()
+
+    return "\n".join(t for t in page_texts if t).strip()
+
+
+def extract_questions_from_pdf_with_meta(
+    pdf_file, default_marks: int = 5, allow_ocr: bool = True
+) -> tuple[list[dict], bool]:
+    """Extract questions from a digital PDF, falling back to offline OCR if scanned.
+
+    Returns (questions, used_ocr). Raises ValueError for empty/corrupt/unreadable PDFs.
     """
     import pdfplumber
 
@@ -299,6 +478,23 @@ def extract_questions_from_pdf(pdf_file, default_marks: int = 5) -> list[dict]:
         ) from exc
 
     full_text = "\n".join(page_texts).strip()
+    used_ocr = False
+
+    if len(full_text) < 20 and allow_ocr:
+        try:
+            ocr_text = _extract_text_via_ocr(pdf_file)
+        except ImportError:
+            ocr_text = ""
+        except Exception as exc:
+            raise ValueError(
+                "This PDF appears to be scanned, and automatic OCR failed to read it. "
+                "Try a clearer scan or paste the questions manually."
+            ) from exc
+
+        if len(ocr_text) >= 20:
+            full_text = ocr_text
+            used_ocr = True
+
     if len(full_text) < 20:
         raise ValueError(
             "No readable text was found in this PDF. It appears to be scanned or image-only. "
@@ -309,8 +505,18 @@ def extract_questions_from_pdf(pdf_file, default_marks: int = 5) -> list[dict]:
     if not questions:
         raise ValueError(
             "Text was found in the PDF, but no valid questions could be detected. "
-            "Try numbering questions (e.g., 1. Define DBMS...) or add them manually."
+            "Try numbering questions (e.g., 1. Define DBMS...) or use the Paste Question Text tab."
         )
+    return questions, used_ocr
+
+
+def extract_questions_from_pdf(
+    pdf_file, default_marks: int = 5, allow_ocr: bool = True
+) -> list[dict]:
+    """Extract candidate questions from a PDF (text-based or scanned via OCR)."""
+    questions, _ = extract_questions_from_pdf_with_meta(
+        pdf_file, default_marks=default_marks, allow_ocr=allow_ocr
+    )
     return questions
 
 

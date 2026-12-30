@@ -167,12 +167,16 @@ def generate_question_paper(
     medium_pct: int = 50,
     hard_pct: int = 20,
     avoid_last_paper: bool = True,
+    uploaded_pdf_only: bool = True,
+    source_paper_ids: list[int] | None = None,
     generated_by=None,
     seed: int | None = None,
 ) -> GeneratedPaper:
     """Generate and persist a balanced, non-repetitive question paper.
 
-    Raises ValueError if no sections are requested or the subject has no questions.
+    Defaults to uploaded_pdf_only=True so only questions extracted from uploaded
+    PDF question papers are included (ignoring seeded/manual questions).
+    Raises ValueError if no sections are requested or no matching questions exist.
     """
     active_sections = [s for s in sections if s.count > 0]
     if not active_sections:
@@ -181,8 +185,24 @@ def generate_question_paper(
     if easy_pct + medium_pct + hard_pct != 100:
         raise ValueError("Difficulty percentages (Easy + Medium + Hard) must total 100%.")
 
-    pool = list(Question.objects.filter(subject=subject))
+    qs = Question.objects.filter(subject=subject)
+    if source_paper_ids:
+        qs = qs.filter(old_paper_id__in=source_paper_ids)
+    elif uploaded_pdf_only:
+        qs = qs.filter(old_paper__isnull=False)
+
+    pool = list(qs)
     if not pool:
+        if source_paper_ids:
+            raise ValueError(
+                "No saved questions found from the selected uploaded PDF(s). "
+                "Finish reviewing and saving extracted questions first."
+            )
+        if uploaded_pdf_only:
+            raise ValueError(
+                f"No questions from uploaded PDFs found for {subject.code}. "
+                "Upload a PDF and save the extracted questions first (or uncheck 'Uploaded PDF questions only')."
+            )
         raise ValueError(
             f"No questions found in the bank for {subject.code}. "
             "Upload an old PDF or add questions first."

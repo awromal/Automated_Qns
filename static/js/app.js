@@ -67,4 +67,57 @@ document.addEventListener("DOMContentLoaded", () => {
     blueprintForm.addEventListener("input", updateTotals);
     updateTotals();
   }
+
+  // Accessible Drag-and-Drop PDF dropzone
+  document.querySelectorAll("[data-dropzone]").forEach((zone) => {
+    const input = zone.querySelector("input[type='file']");
+    const statusEl = zone.querySelector("[data-dropzone-status]");
+    if (!input) return;
+
+    const formatSize = (bytes) => {
+      if (bytes < 1024) return `${bytes} B`;
+      if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+      return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+    };
+
+    const showSelected = (files) => {
+      if (!statusEl) return;
+      if (files && files.length > 0) {
+        const file = files[0];
+        statusEl.textContent = `Selected: ${file.name} (${formatSize(file.size)})`;
+      } else {
+        statusEl.textContent = "No file chosen yet.";
+      }
+    };
+
+    input.addEventListener("change", () => showSelected(input.files));
+
+    ["dragenter", "dragover"].forEach((evtName) => {
+      zone.addEventListener(evtName, (event) => {
+        event.preventDefault();
+        zone.classList.add("is-dragover");
+      });
+    });
+
+    ["dragleave", "dragend"].forEach((evtName) => {
+      zone.addEventListener(evtName, () => {
+        zone.classList.remove("is-dragover");
+      });
+    });
+
+    zone.addEventListener("drop", (event) => {
+      event.preventDefault();
+      zone.classList.remove("is-dragover");
+      const files = event.dataTransfer && event.dataTransfer.files;
+      if (!files || !files.length) return;
+      try {
+        const dt = new DataTransfer();
+        dt.items.add(files[0]);
+        input.files = dt.files;
+      } catch {
+        input.files = files;
+      }
+      showSelected(input.files);
+    });
+  });
 });

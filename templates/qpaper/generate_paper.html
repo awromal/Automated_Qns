@@ -109,11 +109,34 @@
             </div>
           </fieldset>
 
-          <div class="form-check mb-4">
-            {{ form.avoid_last_paper }}
-            <label class="form-check-label" for="{{ form.avoid_last_paper.id_for_label }}">
-              {{ form.avoid_last_paper.label }}
-            </label>
+          <div class="p-3 rounded mb-4" style="background-color: var(--color-surface-alt); border: 1px solid var(--color-border);">
+            <div class="form-check mb-2">
+              {{ form.uploaded_pdf_only }}
+              <label class="form-check-label fw-semibold" for="{{ form.uploaded_pdf_only.id_for_label }}">
+                {{ form.uploaded_pdf_only.label }}
+              </label>
+            </div>
+            <div class="form-check mb-2">
+              {{ form.avoid_last_paper }}
+              <label class="form-check-label" for="{{ form.avoid_last_paper.id_for_label }}">
+                {{ form.avoid_last_paper.label }}
+              </label>
+            </div>
+
+            {% if form.source_papers.field.queryset %}
+              <div class="mt-3 pt-2 border-top" style="border-color: var(--color-border) !important;">
+                <span class="small fw-semibold d-block mb-2">{{ form.source_papers.label }}</span>
+                <div class="d-flex flex-column gap-1 small">
+                  {% for checkbox in form.source_papers %}
+                    <label class="form-check-label d-flex align-items-center gap-2">
+                      {{ checkbox.tag }}
+                      <span>{{ checkbox.choice_label }}</span>
+                    </label>
+                  {% endfor %}
+                </div>
+                <div class="form-text small">Leave all unchecked to include every uploaded PDF for the selected subject.</div>
+              </div>
+            {% endif %}
           </div>
 
           <!-- Live summary bar -->
@@ -140,37 +163,39 @@
     <!-- Bank readiness sidebar -->
     <div class="col-12 col-lg-4">
       <section class="surface-card p-4 h-100" aria-labelledby="pool-heading">
-        <h2 id="pool-heading" class="h5 mb-3">Question Bank Readiness</h2>
+        <h2 id="pool-heading" class="h5 mb-3">Uploaded PDF Question Pool</h2>
         <p class="small text-secondary mb-3">
-          Available questions grouped by marks for each subject:
+          Questions saved from uploaded PDFs grouped by their marks:
         </p>
-        <div class="table-responsive" tabindex="0" aria-label="Question bank readiness by subject">
-          <table class="table table-app align-middle small">
-            <thead>
-              <tr>
-                <th scope="col">Subject</th>
-                <th scope="col" class="text-end">Total</th>
-                <th scope="col" class="text-end">2M</th>
-                <th scope="col" class="text-end">5M</th>
-                <th scope="col" class="text-end">10M</th>
-              </tr>
-            </thead>
-            <tbody>
-              {% for row in subject_summaries %}
-                <tr>
-                  <td class="fw-semibold tabular-nums">{{ row.subject.code }}</td>
-                  <td class="text-end tabular-nums">{{ row.total }}</td>
-                  <td class="text-end tabular-nums">{{ row.m2 }}</td>
-                  <td class="text-end tabular-nums">{{ row.m5 }}</td>
-                  <td class="text-end tabular-nums">{{ row.m10 }}</td>
-                </tr>
-              {% endfor %}
-            </tbody>
-          </table>
+        <div class="d-flex flex-column gap-3">
+          {% for row in subject_summaries %}
+            <div class="p-3 rounded" style="background-color: var(--color-surface-alt); border: 1px solid var(--color-border);">
+              <div class="d-flex justify-content-between align-items-center mb-1">
+                <strong class="tabular-nums">{{ row.subject.code }}</strong>
+                <span class="phase-badge {% if row.pdf_total %}phase-badge--done{% else %}phase-badge--pending{% endif %} tabular-nums">
+                  {{ row.pdf_total }} PDF Qs
+                </span>
+              </div>
+              {% if row.marks_breakdown %}
+                <div class="d-flex flex-wrap gap-2 mt-2">
+                  {% for m in row.marks_breakdown %}
+                    <span class="topic-chip tabular-nums">{{ m.marks }}M: {{ m.cnt }}</span>
+                  {% endfor %}
+                </div>
+              {% else %}
+                <div class="small text-secondary">No uploaded PDF questions yet.</div>
+              {% endif %}
+              {% if row.excluded_total %}
+                <div class="small text-secondary mt-2 tabular-nums">
+                  {{ row.excluded_total }} demo/manual question(s) excluded
+                </div>
+              {% endif %}
+            </div>
+          {% endfor %}
         </div>
         <hr class="my-3">
         <p class="small text-secondary mb-0">
-          If a subject has fewer questions than requested, the generator relaxes unit/difficulty rules gracefully and displays a clear warning on the preview page.
+          Set Part A / B / C marks to match the chips shown above (auto-filled when you open this page).
         </p>
       </section>
     </div>
