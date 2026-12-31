@@ -1,204 +1,249 @@
 {% extends "base.html" %}
 
-{% block title %}Generate Question Paper — AUQPG System{% endblock %}
+{% block title %}Generate Paper — Paperly{% endblock %}
+{% block topbar_title %}Generate Paper{% endblock %}
 
 {% block content %}
-<div class="container py-4 py-md-5">
-  <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-3 mb-4">
-    <div>
-      <span class="role-badge mb-2">Balanced &amp; Non-Repetitive</span>
-      <h1 class="h2 mb-1">Generate Question Paper</h1>
-      <p class="text-secondary mb-0">
-        Define sections, marks, and difficulty targets. The generator balances syllabus units and checks TF-IDF similarity so questions do not repeat.
-      </p>
-    </div>
-    <div class="d-flex flex-wrap gap-2">
-      <a href="{% url 'qpaper:paper_list' %}" class="btn-outline-app">Saved Papers</a>
-      <a href="{% url 'qpaper:bank' %}" class="btn-outline-app">Question Bank</a>
-    </div>
+<form method="post" action="{% url 'qpaper:generate_paper' %}" data-blueprint-form novalidate>
+  {% csrf_token %}
+
+  <!-- Hidden select kept strictly in sync for form submission -->
+  <div class="visually-hidden" aria-hidden="true">
+    {{ form.template }}
   </div>
 
-  <div class="row g-4">
-    <div class="col-12 col-lg-8">
-      <section class="surface-card p-4 p-md-5" aria-labelledby="gen-heading">
-        <h2 id="gen-heading" class="h5 mb-3">Paper Blueprint</h2>
+  {% if form.non_field_errors %}
+    <div class="alert alert-danger rounded-3 border-0 shadow-sm mb-4" role="alert" style="font-size: 1rem;">
+      {% for error in form.non_field_errors %}
+        <div>{{ error }}</div>
+      {% endfor %}
+    </div>
+  {% endif %}
 
-        {% if form.non_field_errors %}
-          <div class="alert alert-danger" role="alert">
-            {% for error in form.non_field_errors %}
-              <div>{{ error }}</div>
-            {% endfor %}
+  <div class="d-flex flex-column gap-4" style="max-width: 58rem; margin-inline: auto;">
+    <!-- STEP 1: Spacious Vertical List of Exam Template Cards -->
+    {% if active_templates %}
+      <section class="surface-card p-4 p-md-5">
+        <div class="mb-4">
+          <span class="role-badge mb-2">Step 1 of 3</span>
+          <h2 class="h4 fw-bold mb-1">Choose an exam pattern</h2>
+          <p class="mb-0" style="color: #52525b;">
+            Tap the exam you are preparing for. All marks and timings will be filled in automatically.
+          </p>
+        </div>
+
+        <div class="template-list" role="group" aria-label="Exam pattern templates">
+          {% for tpl in active_templates %}
+            <button
+              type="button"
+              class="template-card"
+              data-template-card="{{ tpl.pk }}"
+              aria-pressed="false"
+            >
+              <div class="template-card__main">
+                <span class="icon-tile icon-tile--lg {% cycle 'icon-tile--coral' 'icon-tile--teal' 'icon-tile--blue' 'icon-tile--rose' %}">
+                  <i data-lucide="file-check-2"></i>
+                </span>
+                <div class="min-w-0">
+                  <div class="template-card__title">{{ tpl.name }}</div>
+                  <div class="template-card__meta">
+                    {{ tpl.duration_minutes }} minutes &middot; {{ tpl.total_questions }} questions &middot; {{ tpl.pattern_summary }}
+                  </div>
+                </div>
+              </div>
+              <div class="template-card__right">
+                <span class="template-card__marks">{{ tpl.total_marks }} Marks</span>
+                <span class="template-card__check" aria-hidden="true">
+                  <i data-lucide="check" style="width: 14px; height: 14px; stroke-width: 3;"></i>
+                </span>
+              </div>
+            </button>
+          {% endfor %}
+
+          <button
+            type="button"
+            class="template-card"
+            data-template-card=""
+            aria-pressed="false"
+          >
+            <div class="template-card__main">
+              <span class="icon-tile icon-tile--lg" style="background-color: var(--color-surface-alt); color: #3f3f46;">
+                <i data-lucide="sliders-horizontal"></i>
+              </span>
+              <div class="min-w-0">
+                <div class="template-card__title">Set up my own custom pattern</div>
+                <div class="template-card__meta">Choose your own number of questions and marks below</div>
+              </div>
+            </div>
+            <div class="template-card__right">
+              <span class="template-card__marks">Custom</span>
+              <span class="template-card__check" aria-hidden="true">
+                <i data-lucide="check" style="width: 14px; height: 14px; stroke-width: 3;"></i>
+              </span>
+            </div>
+          </button>
+        </div>
+
+        <div id="template-preview-note" class="mt-3 p-3 rounded-3" style="background-color: var(--color-primary-soft); color: #18181b; font-size: 0.92rem;" hidden></div>
+      </section>
+      {{ templates_map|json_script:"paper-templates-data" }}
+    {% endif %}
+
+    <!-- STEP 2: Choose Subject & Basic Details -->
+    <section class="surface-card p-4 p-md-5">
+      <div class="mb-4">
+        <span class="role-badge mb-2">Step 2 of 3</span>
+        <h2 class="h4 fw-bold mb-1">Choose your subject</h2>
+        <p class="mb-0" style="color: #52525b;">
+          Select which subject this question paper is for.
+        </p>
+      </div>
+
+      <div class="row g-4">
+        <div class="col-12">
+          <label class="form-label" style="font-size: 0.95rem;" for="{{ form.subject.id_for_label }}">Subject</label>
+          {{ form.subject }}
+          {% if form.subject.errors %}
+            <div class="text-danger small mt-1" role="alert">{{ form.subject.errors|join:", " }}</div>
+          {% endif %}
+        </div>
+        <div class="col-12 col-md-8">
+          <label class="form-label" style="font-size: 0.95rem;" for="{{ form.title.id_for_label }}">Paper title</label>
+          {{ form.title }}
+          {% if form.title.errors %}
+            <div class="text-danger small mt-1" role="alert">{{ form.title.errors|join:", " }}</div>
+          {% endif %}
+        </div>
+        <div class="col-12 col-md-4">
+          <label class="form-label" style="font-size: 0.95rem;" for="{{ form.duration_minutes.id_for_label }}">Duration (minutes)</label>
+          {{ form.duration_minutes }}
+        </div>
+      </div>
+
+      <!-- Optional extra settings hidden cleanly so the page stays calm -->
+      <details class="advanced-details mt-4">
+        <summary>
+          <span>Adjust marks, difficulty, or date (optional)</span>
+          <i data-lucide="chevron-down" style="width: 18px; height: 18px;"></i>
+        </summary>
+        <div class="advanced-details__body d-flex flex-column gap-4">
+          <div>
+            <label class="form-label" for="{{ form.exam_date.id_for_label }}">Exam date</label>
+            {{ form.exam_date }}
           </div>
-        {% endif %}
 
-        <form method="post" action="{% url 'qpaper:generate_paper' %}" data-blueprint-form novalidate>
-          {% csrf_token %}
-
-          <div class="row g-3 mb-4">
-            <div class="col-12 col-md-6">
-              <label class="form-label" for="{{ form.subject.id_for_label }}">Subject <span aria-hidden="true">*</span></label>
-              {{ form.subject }}
-              {% if form.subject.errors %}
-                <div class="text-danger small mt-1" role="alert">{{ form.subject.errors|join:", " }}</div>
-              {% endif %}
+          <div class="row g-3">
+            <div class="col-12 col-md-4">
+              <div class="p-3 rounded-3" style="background-color: var(--color-surface-alt); border: 1px solid var(--color-border);">
+                <div class="fw-bold mb-2">Part A</div>
+                <div class="row g-2">
+                  <div class="col-6">
+                    <label class="form-label small mb-1" for="{{ form.part_a_count.id_for_label }}">Questions</label>
+                    {{ form.part_a_count }}
+                  </div>
+                  <div class="col-6">
+                    <label class="form-label small mb-1" for="{{ form.part_a_marks.id_for_label }}">Marks</label>
+                    {{ form.part_a_marks }}
+                  </div>
+                </div>
+              </div>
             </div>
-            <div class="col-12 col-md-6">
-              <label class="form-label" for="{{ form.title.id_for_label }}">Paper title <span aria-hidden="true">*</span></label>
-              {{ form.title }}
-              {% if form.title.errors %}
-                <div class="text-danger small mt-1" role="alert">{{ form.title.errors|join:", " }}</div>
-              {% endif %}
+            <div class="col-12 col-md-4">
+              <div class="p-3 rounded-3" style="background-color: var(--color-surface-alt); border: 1px solid var(--color-border);">
+                <div class="fw-bold mb-2">Part B</div>
+                <div class="row g-2">
+                  <div class="col-6">
+                    <label class="form-label small mb-1" for="{{ form.part_b_count.id_for_label }}">Questions</label>
+                    {{ form.part_b_count }}
+                  </div>
+                  <div class="col-6">
+                    <label class="form-label small mb-1" for="{{ form.part_b_marks.id_for_label }}">Marks</label>
+                    {{ form.part_b_marks }}
+                  </div>
+                </div>
+              </div>
             </div>
-            <div class="col-6 col-md-6">
-              <label class="form-label" for="{{ form.exam_date.id_for_label }}">Exam date (optional)</label>
-              {{ form.exam_date }}
-            </div>
-            <div class="col-6 col-md-6">
-              <label class="form-label" for="{{ form.duration_minutes.id_for_label }}">Duration (minutes)</label>
-              {{ form.duration_minutes }}
+            <div class="col-12 col-md-4">
+              <div class="p-3 rounded-3" style="background-color: var(--color-surface-alt); border: 1px solid var(--color-border);">
+                <div class="fw-bold mb-2">Part C</div>
+                <div class="row g-2">
+                  <div class="col-6">
+                    <label class="form-label small mb-1" for="{{ form.part_c_count.id_for_label }}">Questions</label>
+                    {{ form.part_c_count }}
+                  </div>
+                  <div class="col-6">
+                    <label class="form-label small mb-1" for="{{ form.part_c_marks.id_for_label }}">Marks</label>
+                    {{ form.part_c_marks }}
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
 
-          <fieldset class="mb-4">
-            <legend class="h6 fw-bold mb-3">Sections &amp; Marks Pattern</legend>
-            <div class="row g-3">
-              <div class="col-6 col-md-4">
-                <label class="form-label" for="{{ form.part_a_count.id_for_label }}">{{ form.part_a_count.label }}</label>
-                {{ form.part_a_count }}
-              </div>
-              <div class="col-6 col-md-2">
-                <label class="form-label" for="{{ form.part_a_marks.id_for_label }}">Marks</label>
-                {{ form.part_a_marks }}
-              </div>
-
-              <div class="col-6 col-md-4">
-                <label class="form-label" for="{{ form.part_b_count.id_for_label }}">{{ form.part_b_count.label }}</label>
-                {{ form.part_b_count }}
-              </div>
-              <div class="col-6 col-md-2">
-                <label class="form-label" for="{{ form.part_b_marks.id_for_label }}">Marks</label>
-                {{ form.part_b_marks }}
-              </div>
-
-              <div class="col-6 col-md-4">
-                <label class="form-label" for="{{ form.part_c_count.id_for_label }}">{{ form.part_c_count.label }}</label>
-                {{ form.part_c_count }}
-              </div>
-              <div class="col-6 col-md-2">
-                <label class="form-label" for="{{ form.part_c_marks.id_for_label }}">Marks</label>
-                {{ form.part_c_marks }}
-              </div>
-            </div>
-          </fieldset>
-
-          <fieldset class="mb-4">
-            <legend class="h6 fw-bold mb-3">Difficulty Balance (must sum to 100%)</legend>
+          <div>
+            <div class="fw-semibold mb-2">Difficulty mix (adds up to 100%)</div>
             <div class="row g-3">
               <div class="col-4">
-                <label class="form-label" for="{{ form.easy_pct.id_for_label }}">{{ form.easy_pct.label }}</label>
+                <label class="form-label small" for="{{ form.easy_pct.id_for_label }}">Easy (%)</label>
                 {{ form.easy_pct }}
               </div>
               <div class="col-4">
-                <label class="form-label" for="{{ form.medium_pct.id_for_label }}">{{ form.medium_pct.label }}</label>
+                <label class="form-label small" for="{{ form.medium_pct.id_for_label }}">Medium (%)</label>
                 {{ form.medium_pct }}
               </div>
               <div class="col-4">
-                <label class="form-label" for="{{ form.hard_pct.id_for_label }}">{{ form.hard_pct.label }}</label>
+                <label class="form-label small" for="{{ form.hard_pct.id_for_label }}">Hard (%)</label>
                 {{ form.hard_pct }}
               </div>
             </div>
-          </fieldset>
+          </div>
 
-          <div class="p-3 rounded mb-4" style="background-color: var(--color-surface-alt); border: 1px solid var(--color-border);">
+          <div class="pt-3 border-top" style="border-color: var(--color-border) !important;">
             <div class="form-check mb-2">
               {{ form.uploaded_pdf_only }}
-              <label class="form-check-label fw-semibold" for="{{ form.uploaded_pdf_only.id_for_label }}">
-                {{ form.uploaded_pdf_only.label }}
+              <label class="form-check-label" for="{{ form.uploaded_pdf_only.id_for_label }}">
+                Only use questions from my uploaded PDF files
               </label>
             </div>
-            <div class="form-check mb-2">
+            <div class="form-check">
               {{ form.avoid_last_paper }}
               <label class="form-check-label" for="{{ form.avoid_last_paper.id_for_label }}">
-                {{ form.avoid_last_paper.label }}
+                Avoid repeating questions from my last paper
               </label>
             </div>
-
-            {% if form.source_papers.field.queryset %}
-              <div class="mt-3 pt-2 border-top" style="border-color: var(--color-border) !important;">
-                <span class="small fw-semibold d-block mb-2">{{ form.source_papers.label }}</span>
-                <div class="d-flex flex-column gap-1 small">
-                  {% for checkbox in form.source_papers %}
-                    <label class="form-check-label d-flex align-items-center gap-2">
-                      {{ checkbox.tag }}
-                      <span>{{ checkbox.choice_label }}</span>
-                    </label>
-                  {% endfor %}
-                </div>
-                <div class="form-text small">Leave all unchecked to include every uploaded PDF for the selected subject.</div>
-              </div>
-            {% endif %}
           </div>
-
-          <!-- Live summary bar -->
-          <div class="p-3 rounded mb-4 d-flex flex-wrap justify-content-between gap-3" style="background-color: var(--color-surface-alt); border: 1px solid var(--color-border);">
-            <div>
-              <span class="small text-secondary d-block">Total Questions</span>
-              <strong id="bp-total-questions" class="h5 mb-0 tabular-nums">14</strong>
-            </div>
-            <div>
-              <span class="small text-secondary d-block">Total Marks</span>
-              <strong id="bp-total-marks" class="h5 mb-0 tabular-nums">75</strong>
-            </div>
-            <div>
-              <span class="small text-secondary d-block">Difficulty Total</span>
-              <strong id="bp-diff-sum" class="h5 mb-0 tabular-nums text-success">100%</strong>
-            </div>
-          </div>
-
-          <button type="submit" class="btn-primary-app w-100">Generate Question Paper</button>
-        </form>
-      </section>
-    </div>
-
-    <!-- Bank readiness sidebar -->
-    <div class="col-12 col-lg-4">
-      <section class="surface-card p-4 h-100" aria-labelledby="pool-heading">
-        <h2 id="pool-heading" class="h5 mb-3">Uploaded PDF Question Pool</h2>
-        <p class="small text-secondary mb-3">
-          Questions saved from uploaded PDFs grouped by their marks:
-        </p>
-        <div class="d-flex flex-column gap-3">
-          {% for row in subject_summaries %}
-            <div class="p-3 rounded" style="background-color: var(--color-surface-alt); border: 1px solid var(--color-border);">
-              <div class="d-flex justify-content-between align-items-center mb-1">
-                <strong class="tabular-nums">{{ row.subject.code }}</strong>
-                <span class="phase-badge {% if row.pdf_total %}phase-badge--done{% else %}phase-badge--pending{% endif %} tabular-nums">
-                  {{ row.pdf_total }} PDF Qs
-                </span>
-              </div>
-              {% if row.marks_breakdown %}
-                <div class="d-flex flex-wrap gap-2 mt-2">
-                  {% for m in row.marks_breakdown %}
-                    <span class="topic-chip tabular-nums">{{ m.marks }}M: {{ m.cnt }}</span>
-                  {% endfor %}
-                </div>
-              {% else %}
-                <div class="small text-secondary">No uploaded PDF questions yet.</div>
-              {% endif %}
-              {% if row.excluded_total %}
-                <div class="small text-secondary mt-2 tabular-nums">
-                  {{ row.excluded_total }} demo/manual question(s) excluded
-                </div>
-              {% endif %}
-            </div>
-          {% endfor %}
         </div>
-        <hr class="my-3">
-        <p class="small text-secondary mb-0">
-          Set Part A / B / C marks to match the chips shown above (auto-filled when you open this page).
-        </p>
-      </section>
-    </div>
+      </details>
+    </section>
+
+    <!-- STEP 3: Clear Summary & Big Generate Button -->
+    <section class="surface-card p-4 p-md-5">
+      <div class="d-flex flex-column flex-md-row justify-content-between align-items-start align-items-md-center gap-4">
+        <div>
+          <span class="role-badge mb-2">Step 3 of 3</span>
+          <h2 class="h4 fw-bold mb-2">Ready to create your paper</h2>
+          <div class="d-flex flex-wrap gap-4" style="font-size: 1rem;">
+            <div>
+              <span style="color: #52525b;">Questions:</span>
+              <strong id="bp-total-questions" class="tabular-nums ms-1">14</strong>
+            </div>
+            <div>
+              <span style="color: #52525b;">Total marks:</span>
+              <strong id="bp-total-marks" class="tabular-nums ms-1" style="color: var(--color-primary);">75</strong>
+            </div>
+            <div>
+              <span style="color: #52525b;">Balance:</span>
+              <strong id="bp-diff-sum" class="tabular-nums text-success ms-1">100%</strong>
+            </div>
+          </div>
+        </div>
+
+        <button type="submit" class="btn-primary-app flex-shrink-0" style="min-height: 3.35rem; padding-inline: 2rem; font-size: 1.05rem;">
+          <i data-lucide="sparkles" style="width: 18px; height: 18px;"></i>
+          <span>Generate Question Paper</span>
+        </button>
+      </div>
+    </section>
   </div>
-</div>
+</form>
 {% endblock %}

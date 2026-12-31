@@ -1,20 +1,36 @@
 {% extends "base.html" %}
 
-{% block title %}Sign In — AUQPG System{% endblock %}
+{% block title %}Sign In — Paperly{% endblock %}
 
-{% block content %}
+{% block auth_content %}
 <div class="auth-shell">
-  <section class="surface-card auth-card" aria-labelledby="login-heading">
+  <section class="auth-card" aria-labelledby="login-heading">
+    <div class="d-flex align-items-center gap-2 mb-4">
+      <span class="brand-mark" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+          <polyline points="14 2 14 8 20 8"></polyline>
+          <path d="m9 15 2 2 4-4"></path>
+        </svg>
+      </span>
+      <span class="brand-wordmark">paperly<span class="brand-wordmark-dot">.</span></span>
+    </div>
+
     <div class="mb-4">
-      <span class="role-badge mb-3">University Exam Portal</span>
-      <h1 id="login-heading" class="h3 mb-2">Sign in to your account</h1>
-      <p class="text-secondary mb-0">
-        Access the Automated Question Paper Generation portal using your assigned credentials.
+      <h1 id="login-heading" class="h4 fw-bold mb-1">Welcome back</h1>
+      <p class="small text-secondary mb-0">
+        Sign in to generate balanced question papers and manage exam templates.
       </p>
     </div>
 
+    {% if messages %}
+      {% for message in messages %}
+        <div class="alert alert-{{ message.tags }} small py-2 mb-3 rounded-3 border-0" role="status">{{ message }}</div>
+      {% endfor %}
+    {% endif %}
+
     {% if form.non_field_errors %}
-      <div class="alert alert-danger" role="alert">
+      <div class="alert alert-danger small py-2 mb-3 rounded-3 border-0" role="alert">
         {% for error in form.non_field_errors %}
           <div>{{ error }}</div>
         {% endfor %}
@@ -28,9 +44,7 @@
       {% endif %}
 
       <div class="mb-3">
-        <label class="form-label" for="{{ form.username.id_for_label }}">
-          {{ form.username.label }} <span aria-hidden="true">*</span>
-        </label>
+        <label class="form-label" for="{{ form.username.id_for_label }}">Username</label>
         {{ form.username }}
         {% if form.username.errors %}
           <div class="text-danger small mt-1" role="alert">{{ form.username.errors|join:", " }}</div>
@@ -38,9 +52,7 @@
       </div>
 
       <div class="mb-4">
-        <label class="form-label" for="{{ form.password.id_for_label }}">
-          {{ form.password.label }} <span aria-hidden="true">*</span>
-        </label>
+        <label class="form-label" for="{{ form.password.id_for_label }}">Password</label>
         <div class="password-field-group">
           {{ form.password }}
           <button
@@ -59,11 +71,11 @@
       <button type="submit" class="btn-primary-app w-100">Sign In</button>
     </form>
 
-    <hr class="my-4">
-    <p class="small text-secondary mb-0">
-      College self-registration and password recovery workflows are scheduled in Phase 5.
-      For local Phase 1 testing, run <code>python manage.py seed_phase1</code>.
-    </p>
+    <div class="mt-4 pt-3 border-top text-center" style="border-color: var(--color-border) !important;">
+      <p class="small text-secondary mb-0">
+        Need access? Contact your department administrator.
+      </p>
+    </div>
   </section>
 </div>
 {% endblock %}

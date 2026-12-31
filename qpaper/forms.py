@@ -3,7 +3,7 @@ from django import forms
 
 from academics.models import Subject
 
-from .models import OldQuestionPaper, Question
+from .models import OldQuestionPaper, PaperTemplate, Question
 
 MAX_PDF_SIZE_BYTES = 10 * 1024 * 1024  # 10 MB
 
@@ -34,6 +34,12 @@ class OldPaperUploadForm(forms.ModelForm):
                 attrs={"class": "form-control", "placeholder": "Optional notes (e.g., May 2024 Regular)"}
             ),
         }
+
+    def __init__(self, *args, subjects_qs=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields["subject"].queryset = (
+            subjects_qs if subjects_qs is not None else Subject.objects.select_related("course").all()
+        )
 
     def clean_pdf_file(self):
         uploaded = self.cleaned_data.get("pdf_file")
@@ -81,9 +87,11 @@ class PasteQuestionsForm(forms.Form):
         ),
     )
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, subjects_qs=None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["subject"].queryset = Subject.objects.select_related("course").all()
+        self.fields["subject"].queryset = (
+            subjects_qs if subjects_qs is not None else Subject.objects.select_related("course").all()
+        )
 
 
 class QuestionForm(forms.ModelForm):
@@ -124,9 +132,11 @@ class QuestionForm(forms.ModelForm):
             ),
         }
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, subjects_qs=None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["subject"].queryset = Subject.objects.select_related("course").all()
+        self.fields["subject"].queryset = (
+            subjects_qs if subjects_qs is not None else Subject.objects.select_related("course").all()
+        )
         self.fields["frequency_count"].initial = self.instance.frequency_count if self.instance.pk else 1
 
     def clean(self):
@@ -141,9 +151,113 @@ class QuestionForm(forms.ModelForm):
         return cleaned
 
 
+class PaperTemplateForm(forms.ModelForm):
+    """Form for Admin, Staff, or College roles to create/edit reusable exam templates."""
+
+    class Meta:
+        model = PaperTemplate
+        fields = (
+            "name",
+            "exam_type",
+            "department",
+            "subject",
+            "description",
+            "duration_minutes",
+            "part_a_count",
+            "part_a_marks",
+            "part_b_count",
+            "part_b_marks",
+            "part_c_count",
+            "part_c_marks",
+            "easy_pct",
+            "medium_pct",
+            "hard_pct",
+            "is_active",
+        )
+        widgets = {
+            "name": forms.TextInput(
+                attrs={"class": "form-control", "placeholder": "e.g., Internal Assessment / Mid-Sem (30 Marks)"}
+            ),
+            "exam_type": forms.Select(attrs={"class": "form-select"}),
+            "department": forms.Select(attrs={"class": "form-select"}),
+            "subject": forms.Select(attrs={"class": "form-select"}),
+            "description": forms.TextInput(
+                attrs={"class": "form-control", "placeholder": "Optional guidance for students"}
+            ),
+            "duration_minutes": forms.NumberInput(attrs={"class": "form-control tabular-nums", "inputmode": "numeric"}),
+            "part_a_count": forms.NumberInput(attrs={"class": "form-control tabular-nums", "inputmode": "numeric"}),
+            "part_a_marks": forms.NumberInput(attrs={"class": "form-control tabular-nums", "inputmode": "numeric"}),
+            "part_b_count": forms.NumberInput(attrs={"class": "form-control tabular-nums", "inputmode": "numeric"}),
+            "part_b_marks": forms.NumberInput(attrs={"class": "form-control tabular-nums", "inputmode": "numeric"}),
+            "part_c_count": forms.NumberInput(attrs={"class": "form-control tabular-nums", "inputmode": "numeric"}),
+            "part_c_marks": forms.NumberInput(attrs={"class": "form-control tabular-nums", "inputmode": "numeric"}),
+            "easy_pct": forms.NumberInput(attrs={"class": "form-control tabular-nums", "inputmode": "numeric"}),
+            "medium_pct": forms.NumberInput(attrs={"class": "form-control tabular-nums", "inputmode": "numeric"}),
+            "hard_pct": forms.NumberInput(attrs={"class": "form-control tabular-nums", "inputmode": "numeric"}),
+            "is_active": forms.CheckboxInput(attrs={"class": "form-check-input"}),
+        }
+
+    def __init__(self, *args, user=None, **kwargs):
+        super().__init__(*args, **kwargs)
+        from academics.models import Department
+
+        self._user = user
+        self.fields["department"].queryset = Department.objects.all().order_by("name")
+        self.fields["department"].empty_label = "All departments (university-wide)"
+        subjects_qs = Subject.objects.select_related("course", "course__department").all()
+        if user and not user.is_admin_role:
+            if user.department_id:
+                self.fields["department"].queryset = Department.objects.filter(pk=user.department_id)
+                self.fields["department"].initial = user.department_id
+                self.fields["department"].empty_label = None
+                subjects_qs = subjects_qs.filter(course__department_id=user.department_id)
+            else:
+                self.fields["department"].queryset = Department.objects.none()
+                subjects_qs = Subject.objects.none()
+        self.fields["subject"].queryset = subjects_qs
+        self.fields["subject"].empty_label = "All subjects in selected department"
+
+    def clean(self):
+        cleaned = super().clean()
+        total_slots = (
+            (cleaned.get("part_a_count") or 0)
+            + (cleaned.get("part_b_count") or 0)
+            + (cleaned.get("part_c_count") or 0)
+        )
+        if total_slots == 0:
+            raise forms.ValidationError("Add at least 1 question in Part A, Part B, or Part C.")
+        dept = cleaned.get("department")
+        subj = cleaned.get("subject")
+        if self._user and not self._user.is_admin_role:
+            if not self._user.department_id:
+                raise forms.ValidationError("Your account must be assigned to a department before managing templates.")
+            if dept is None or dept.id != self._user.department_id:
+                self.add_error("department", "You can only create or edit templates for your own department.")
+        if subj and not dept:
+            cleaned["department"] = subj.course.department
+        elif subj and dept and subj.course.department_id != dept.id:
+            self.add_error(
+                "subject",
+                f"{subj.code} belongs to {subj.course.department.name}, not {dept.name}.",
+            )
+        easy = cleaned.get("easy_pct")
+        medium = cleaned.get("medium_pct")
+        hard = cleaned.get("hard_pct")
+        if None not in (easy, medium, hard) and (easy + medium + hard != 100):
+            raise forms.ValidationError("Difficulty percentages (Easy + Medium + Hard) must add up to 100%.")
+        return cleaned
+
+
 class PaperGeneratorForm(forms.Form):
     """Blueprint form for generating a balanced, non-repetitive question paper."""
 
+    template = forms.ModelChoiceField(
+        label="Exam template (optional)",
+        queryset=PaperTemplate.objects.none(),
+        required=False,
+        empty_label="Custom blueprint (set values manually)",
+        widget=forms.Select(attrs={"class": "form-select", "data-template-select": "true"}),
+    )
     subject = forms.ModelChoiceField(
         queryset=Subject.objects.none(),
         widget=forms.Select(attrs={"class": "form-select"}),
@@ -241,9 +355,9 @@ class PaperGeneratorForm(forms.Form):
         widget=forms.CheckboxInput(attrs={"class": "form-check-input"}),
     )
     uploaded_pdf_only = forms.BooleanField(
-        label="Generate strictly from uploaded PDF questions only (ignore demo/manual questions)",
+        label="Only use questions from uploaded PDF files (ignore manual/demo questions)",
         required=False,
-        initial=True,
+        initial=False,
         widget=forms.CheckboxInput(attrs={"class": "form-check-input"}),
     )
     source_papers = forms.ModelMultipleChoiceField(
@@ -253,10 +367,28 @@ class PaperGeneratorForm(forms.Form):
         widget=forms.CheckboxSelectMultiple(attrs={"class": "form-check-input"}),
     )
 
-    def __init__(self, *args, **kwargs):
+    def __init__(self, *args, user=None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["subject"].queryset = Subject.objects.select_related("course").all()
-        self.fields["source_papers"].queryset = OldQuestionPaper.objects.select_related("subject").all()
+        from django.db.models import Q
+
+        templates_qs = PaperTemplate.objects.filter(is_active=True).select_related(
+            "department", "subject", "subject__course__department"
+        )
+        subjects_qs = Subject.objects.select_related("course", "course__department").all()
+        if user and not user.is_admin_role:
+            if user.department_id:
+                subjects_qs = subjects_qs.filter(course__department_id=user.department_id)
+                templates_qs = templates_qs.filter(
+                    Q(department__isnull=True) | Q(department_id=user.department_id)
+                )
+            else:
+                subjects_qs = Subject.objects.none()
+                templates_qs = templates_qs.filter(department__isnull=True)
+        self.fields["template"].queryset = templates_qs
+        self.fields["subject"].queryset = subjects_qs
+        self.fields["source_papers"].queryset = OldQuestionPaper.objects.select_related("subject").filter(
+            subject__in=subjects_qs
+        )
 
     def clean(self):
         cleaned = super().clean()

@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+
+{% block title %}Exam Paper Templates — Paperly{% endblock %}
+{% block topbar_title %}Exam Templates{% endblock %}
+
+{% block content %}
+<div class="container py-4 py-md-5">
+  <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-3 mb-4">
+    <div>
+      <span class="role-badge mb-2">Reusable Blueprints</span>
+      <h1 class="h2 mb-1">Exam Paper Templates</h1>
+      <p class="text-secondary mb-0">
+        Define section counts, marks distribution, duration, and difficulty weightage so students can pick a ready-made structure when generating papers.
+      </p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      <a href="{% url 'qpaper:template_add' %}" class="btn-primary-app">Create Template</a>
+    </div>
+  </div>
+
+  <section class="surface-card p-0 p-md-0 overflow-hidden" aria-label="Paper templates">
+    {% if templates %}
+      <div class="desktop-table-only table-responsive">
+        <table class="table table-hover align-middle mb-0">
+          <thead>
+            <tr>
+              <th scope="col" class="ps-4">Template Name</th>
+              <th scope="col">Exam Type</th>
+              <th scope="col">Subject Scope</th>
+              <th scope="col">Pattern</th>
+              <th scope="col" class="tabular-nums">Total</th>
+              <th scope="col" class="tabular-nums">Difficulty (E/M/H)</th>
+              <th scope="col">Status</th>
+              <th scope="col" class="text-end pe-4">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for tpl in templates %}
+              <tr>
+                <td class="ps-4">
+                  <div class="fw-semibold">{{ tpl.name }}</div>
+                  {% if tpl.description %}
+                    <div class="small text-secondary">{{ tpl.description }}</div>
+                  {% endif %}
+                </td>
+                <td>{{ tpl.get_exam_type_display }}</td>
+                <td>
+                  <span class="topic-chip">{{ tpl.scope_label }}</span>
+                </td>
+                <td class="small tabular-nums">{{ tpl.pattern_summary }}</td>
+                <td class="tabular-nums">
+                  <strong>{{ tpl.total_marks }}M</strong>
+                  <div class="small text-secondary">{{ tpl.duration_minutes }} min</div>
+                </td>
+                <td class="small tabular-nums">{{ tpl.easy_pct }}% / {{ tpl.medium_pct }}% / {{ tpl.hard_pct }}%</td>
+                <td>
+                  {% if tpl.is_active %}
+                    <span class="phase-badge phase-badge--done">Active</span>
+                  {% else %}
+                    <span class="phase-badge phase-badge--pending">Hidden</span>
+                  {% endif %}
+                </td>
+                <td class="text-end pe-4">
+                  <div class="d-inline-flex gap-2">
+                    <a href="{% url 'qpaper:template_edit' tpl.pk %}" class="btn-outline-app btn-sm">Edit</a>
+                    <a href="{% url 'qpaper:template_delete' tpl.pk %}" class="btn-danger-outline">Delete</a>
+                  </div>
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+
+      <div class="mobile-card-list p-3">
+        {% for tpl in templates %}
+          <article class="mobile-data-card">
+            <div class="mobile-data-card__header">
+              {% if tpl.is_active %}
+                <span class="phase-badge phase-badge--done">Active</span>
+              {% else %}
+                <span class="phase-badge phase-badge--pending">Hidden</span>
+              {% endif %}
+              <strong class="tabular-nums" style="color: var(--color-primary);">{{ tpl.total_marks }} Marks</strong>
+            </div>
+            <div class="mobile-data-card__title">{{ tpl.name }}</div>
+            <div class="mobile-data-card__meta tabular-nums">
+              <span>{{ tpl.get_exam_type_display }}</span>
+              <span>&middot;</span>
+              <span>{{ tpl.duration_minutes }} min</span>
+              <span>&middot;</span>
+              <span>{{ tpl.pattern_summary }}</span>
+            </div>
+            <div class="mobile-data-card__actions">
+              <a href="{% url 'qpaper:template_edit' tpl.pk %}" class="btn-outline-app">Edit</a>
+              <a href="{% url 'qpaper:template_delete' tpl.pk %}" class="btn-danger-outline">Delete</a>
+            </div>
+          </article>
+        {% endfor %}
+      </div>
+    {% else %}
+      <div class="p-5 text-center">
+        <p class="text-secondary mb-3">No exam templates created yet.</p>
+        <a href="{% url 'qpaper:template_add' %}" class="btn-primary-app">Create First Template</a>
+      </div>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

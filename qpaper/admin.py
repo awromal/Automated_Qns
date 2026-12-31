@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import GeneratedPaper, GeneratedPaperQuestion, OldQuestionPaper, Question
+from .models import GeneratedPaper, GeneratedPaperQuestion, OldQuestionPaper, PaperTemplate, Question
 
 
 class GeneratedPaperQuestionInline(admin.TabularInline):
@@ -29,3 +29,18 @@ class GeneratedPaperAdmin(admin.ModelAdmin):
     list_filter = ("subject",)
     search_fields = ("title", "subject__code")
     inlines = [GeneratedPaperQuestionInline]
+
+
+@admin.register(PaperTemplate)
+class PaperTemplateAdmin(admin.ModelAdmin):
+    list_display = (
+        "name",
+        "exam_type",
+        "subject",
+        "duration_minutes",
+        "is_active",
+        "created_by",
+        "created_at",
+    )
+    list_filter = ("exam_type", "subject", "is_active")
+    search_fields = ("name", "description", "subject__code")

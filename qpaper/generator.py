@@ -167,7 +167,7 @@ def generate_question_paper(
     medium_pct: int = 50,
     hard_pct: int = 20,
     avoid_last_paper: bool = True,
-    uploaded_pdf_only: bool = True,
+    uploaded_pdf_only: bool = False,
     source_paper_ids: list[int] | None = None,
     generated_by=None,
     seed: int | None = None,
@@ -210,7 +210,10 @@ def generate_question_paper(
 
     last_paper_ids: set[int] = set()
     if avoid_last_paper:
-        last_paper = GeneratedPaper.objects.filter(subject=subject).first()
+        last_qs = GeneratedPaper.objects.filter(subject=subject)
+        if generated_by is not None:
+            last_qs = last_qs.filter(generated_by=generated_by)
+        last_paper = last_qs.first()
         if last_paper:
             last_paper_ids = set(
                 last_paper.paper_questions.values_list("question_id", flat=True)

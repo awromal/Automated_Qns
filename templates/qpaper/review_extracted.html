@@ -46,7 +46,7 @@
                   </div>
                 </td>
                 <td>
-                  <label class="visually-hidden-polite" for="text_{{ item.index }}">Question {{ forloop.counter }} text</label>
+                  <label class="visually-hidden" for="text_{{ item.index }}">Question {{ forloop.counter }} text</label>
                   <textarea
                     id="text_{{ item.index }}"
                     name="text_{{ item.index }}"
@@ -67,7 +67,7 @@
                   {% endif %}
                 </td>
                 <td>
-                  <label class="visually-hidden-polite" for="unit_{{ item.index }}">Unit for question {{ forloop.counter }}</label>
+                  <label class="visually-hidden" for="unit_{{ item.index }}">Unit for question {{ forloop.counter }}</label>
                   <select id="unit_{{ item.index }}" name="unit_{{ item.index }}" class="form-select">
                     {% for u in unit_range %}
                       <option value="{{ u }}" {% if item.unit_number == u %}selected{% endif %}>{{ u }}</option>
@@ -75,7 +75,7 @@
                   </select>
                 </td>
                 <td>
-                  <label class="visually-hidden-polite" for="marks_{{ item.index }}">Marks for question {{ forloop.counter }}</label>
+                  <label class="visually-hidden" for="marks_{{ item.index }}">Marks for question {{ forloop.counter }}</label>
                   <input
                     type="number"
                     id="marks_{{ item.index }}"
@@ -87,7 +87,7 @@
                   >
                 </td>
                 <td>
-                  <label class="visually-hidden-polite" for="difficulty_{{ item.index }}">Difficulty for question {{ forloop.counter }}</label>
+                  <label class="visually-hidden" for="difficulty_{{ item.index }}">Difficulty for question {{ forloop.counter }}</label>
                   <select id="difficulty_{{ item.index }}" name="difficulty_{{ item.index }}" class="form-select">
                     {% for code, label in difficulty_choices %}
                       <option value="{{ code }}" {% if item.difficulty == code %}selected{% endif %}>{{ label }}</option>
@@ -96,7 +96,7 @@
                 </td>
                 <td>
                   {% if item.match_id %}
-                    <label class="visually-hidden-polite" for="mode_{{ item.index }}">Duplicate handling for question {{ forloop.counter }}</label>
+                    <label class="visually-hidden" for="mode_{{ item.index }}">Duplicate handling for question {{ forloop.counter }}</label>
                     <select id="mode_{{ item.index }}" name="mode_{{ item.index }}" class="form-select">
                       <option value="merge" {% if item.is_near_duplicate %}selected{% endif %}>Increment #{{ item.match_id }}</option>
                       <option value="save" {% if not item.is_near_duplicate %}selected{% endif %}>Save as variant</option>

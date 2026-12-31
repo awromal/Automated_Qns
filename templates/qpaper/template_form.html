@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+
+{% block title %}{{ page_title }} — Paperly{% endblock %}
+{% block topbar_title %}{{ page_title }}{% endblock %}
+
+{% block content %}
+<div class="container py-4 py-md-5">
+  <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-3 mb-4">
+    <div>
+      <span class="role-badge mb-2">Exam Structure</span>
+      <h1 class="h2 mb-1">{{ page_title }}</h1>
+      <p class="text-secondary mb-0">
+        Students will be able to select this template on the Generate page to auto-fill marks distribution and difficulty weightage.
+      </p>
+    </div>
+    <a href="{% url 'qpaper:template_list' %}" class="btn-outline-app">Back to Templates</a>
+  </div>
+
+  <div class="row">
+    <div class="col-12 col-lg-8">
+      <section class="surface-card p-4 p-md-5">
+        {% if form.non_field_errors %}
+          <div class="alert alert-danger" role="alert">
+            {% for error in form.non_field_errors %}
+              <div>{{ error }}</div>
+            {% endfor %}
+          </div>
+        {% endif %}
+
+        <form method="post" data-blueprint-form novalidate>
+          {% csrf_token %}
+
+          <div class="row g-3 mb-4">
+            <div class="col-12 col-md-8">
+              <label class="form-label" for="{{ form.name.id_for_label }}">Template name <span aria-hidden="true">*</span></label>
+              {{ form.name }}
+              {% if form.name.errors %}<div class="text-danger small mt-1">{{ form.name.errors|join:", " }}</div>{% endif %}
+            </div>
+            <div class="col-12 col-md-4">
+              <label class="form-label" for="{{ form.exam_type.id_for_label }}">Exam type</label>
+              {{ form.exam_type }}
+            </div>
+            <div class="col-12 col-md-6">
+              <label class="form-label" for="{{ form.department.id_for_label }}">Department scope</label>
+              {{ form.department }}
+              <div class="form-text small">Leave blank to share across all departments.</div>
+            </div>
+            <div class="col-12 col-md-6">
+              <label class="form-label" for="{{ form.subject.id_for_label }}">Subject scope</label>
+              {{ form.subject }}
+              {% if form.subject.errors %}<div class="text-danger small mt-1">{{ form.subject.errors|join:", " }}</div>{% endif %}
+              <div class="form-text small">Leave blank for all subjects in that department.</div>
+            </div>
+            <div class="col-12 col-md-6">
+              <label class="form-label" for="{{ form.duration_minutes.id_for_label }}">Duration (minutes)</label>
+              {{ form.duration_minutes }}
+            </div>
+            <div class="col-12">
+              <label class="form-label" for="{{ form.description.id_for_label }}">Short description (optional)</label>
+              {{ form.description }}
+            </div>
+          </div>
+
+          <fieldset class="mb-4">
+            <legend class="h6 fw-bold mb-3">Sections &amp; Marks Pattern</legend>
+            <div class="row g-3">
+              <div class="col-6 col-md-4">
+                <label class="form-label" for="{{ form.part_a_count.id_for_label }}">Part A questions</label>
+                {{ form.part_a_count }}
+              </div>
+              <div class="col-6 col-md-2">
+                <label class="form-label" for="{{ form.part_a_marks.id_for_label }}">Marks</label>
+                {{ form.part_a_marks }}
+              </div>
+
+              <div class="col-6 col-md-4">
+                <label class="form-label" for="{{ form.part_b_count.id_for_label }}">Part B questions</label>
+                {{ form.part_b_count }}
+              </div>
+              <div class="col-6 col-md-2">
+                <label class="form-label" for="{{ form.part_b_marks.id_for_label }}">Marks</label>
+                {{ form.part_b_marks }}
+              </div>
+
+              <div class="col-6 col-md-4">
+                <label class="form-label" for="{{ form.part_c_count.id_for_label }}">Part C questions</label>
+                {{ form.part_c_count }}
+              </div>
+              <div class="col-6 col-md-2">
+                <label class="form-label" for="{{ form.part_c_marks.id_for_label }}">Marks</label>
+                {{ form.part_c_marks }}
+              </div>
+            </div>
+          </fieldset>
+
+          <fieldset class="mb-4">
+            <legend class="h6 fw-bold mb-3">Difficulty Balance (must sum to 100%)</legend>
+            <div class="row g-3">
+              <div class="col-4">
+                <label class="form-label" for="{{ form.easy_pct.id_for_label }}">Easy (%)</label>
+                {{ form.easy_pct }}
+              </div>
+              <div class="col-4">
+                <label class="form-label" for="{{ form.medium_pct.id_for_label }}">Medium (%)</label>
+                {{ form.medium_pct }}
+              </div>
+              <div class="col-4">
+                <label class="form-label" for="{{ form.hard_pct.id_for_label }}">Hard (%)</label>
+                {{ form.hard_pct }}
+              </div>
+            </div>
+          </fieldset>
+
+          <div class="form-check mb-4">
+            {{ form.is_active }}
+            <label class="form-check-label" for="{{ form.is_active.id_for_label }}">
+              Active (visible to students on the Generate page)
+            </label>
+          </div>
+
+          <div class="p-3 rounded mb-4 d-flex flex-wrap justify-content-between gap-3" style="background-color: var(--color-surface-alt); border: 1px solid var(--color-border);">
+            <div>
+              <span class="small text-secondary d-block">Total Questions</span>
+              <strong id="bp-total-questions" class="h5 mb-0 tabular-nums">14</strong>
+            </div>
+            <div>
+              <span class="small text-secondary d-block">Total Marks</span>
+              <strong id="bp-total-marks" class="h5 mb-0 tabular-nums">75</strong>
+            </div>
+            <div>
+              <span class="small text-secondary d-block">Difficulty Total</span>
+              <strong id="bp-diff-sum" class="h5 mb-0 tabular-nums text-success">100%</strong>
+            </div>
+          </div>
+
+          <button type="submit" class="btn-primary-app w-100">{{ submit_label }}</button>
+        </form>
+      </section>
+    </div>
+  </div>
+</div>
+{% endblock %}

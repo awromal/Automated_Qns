@@ -1,0 +1,173 @@
+{% extends "base.html" %}
+
+{% block title %}Users by Department — Paperly Admin{% endblock %}
+{% block topbar_title %}Users &amp; Roles{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column gap-4">
+  <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+    <div>
+      <h2 class="h4 fw-bold mb-1">Users &amp; Reporting Hierarchy</h2>
+      <p class="mb-0" style="color: #52525b;">
+        {{ total_users }} user{{ total_users|pluralize }} grouped by department, designation, and reporting authority.
+      </p>
+    </div>
+    <a href="{% url 'accounts:user_add' %}{% if dept_filter and dept_filter != 'none' %}?department={{ dept_filter }}{% endif %}" class="btn-primary-app">
+      <i data-lucide="user-plus" style="width: 18px; height: 18px;"></i>
+      <span>Add User</span>
+    </a>
+  </div>
+
+  <!-- Filters: Role + Department -->
+  <div class="surface-card p-3">
+    <form method="get" class="row g-2 align-items-end">
+      <div class="col-12 col-sm-5">
+        <label class="form-label small mb-1" for="user-dept-filter">Department</label>
+        <select id="user-dept-filter" name="department" class="form-select">
+          <option value="">All Departments &amp; Leadership</option>
+          <option value="none" {% if dept_filter == "none" %}selected{% endif %}>University-Wide (No single department)</option>
+          {% for d in departments_all %}
+            <option value="{{ d.pk }}" {% if dept_filter == d.pk|stringformat:"s" %}selected{% endif %}>
+              {% if d.code %}{{ d.code }} — {% endif %}{{ d.name }}
+            </option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-12 col-sm-4">
+        <label class="form-label small mb-1" for="user-role-filter">Role</label>
+        <select id="user-role-filter" name="role" class="form-select">
+          <option value="">All Roles</option>
+          {% for value, label in role_choices %}
+            <option value="{{ value }}" {% if role_filter == value %}selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="col-12 col-sm-3 d-flex gap-2">
+        <button type="submit" class="btn-dark-app flex-grow-1" style="min-height: 3rem;">Filter</button>
+        {% if dept_filter or role_filter %}
+          <a href="{% url 'accounts:manage_users' %}" class="btn-outline-app" style="min-height: 3rem;">Reset</a>
+        {% endif %}
+      </div>
+    </form>
+  </div>
+
+  {% if groups %}
+    <div class="d-flex flex-column gap-4">
+      {% for group in groups %}
+        <section class="surface-card overflow-hidden">
+          <div class="p-4 border-bottom d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2" style="background-color: #fafafa; border-color: var(--color-border) !important;">
+            <div>
+              <h3 class="h6 fw-bold mb-1">{{ group.title }}</h3>
+              <div class="small" style="color: #52525b;">{{ group.subtitle }}</div>
+            </div>
+            <span class="phase-badge phase-badge--pending tabular-nums">{{ group.users|length }} member{{ group.users|length|pluralize }}</span>
+          </div>
+
+          <div class="desktop-table-only table-responsive">
+            <table class="table align-middle mb-0">
+              <thead>
+                <tr>
+                  <th scope="col" class="ps-4">User</th>
+                  <th scope="col">Role &amp; Designation</th>
+                  <th scope="col">Reports To</th>
+                  <th scope="col">Status</th>
+                  <th scope="col" class="text-end pe-4">Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {% for u in group.users %}
+                  <tr>
+                    <td class="ps-4">
+                      <div class="d-flex align-items-center gap-3">
+                        <span class="avatar-circle" aria-hidden="true">{{ u.get_display_name|slice:":1"|upper }}</span>
+                        <div>
+                          <div class="fw-bold">{{ u.get_display_name }}</div>
+                          <div class="small" style="color: #52525b;">{{ u.username }}{% if u.email %} &middot; {{ u.email }}{% endif %}</div>
+                        </div>
+                      </div>
+                    </td>
+                    <td>
+                      <span class="topic-chip">{{ u.get_role_display }}</span>
+                      {% if u.designation %}
+                        <div class="small mt-1" style="color: #52525b;">{{ u.designation }}</div>
+                      {% endif %}
+                    </td>
+                    <td class="small" style="color: #52525b;">
+                      {% if u.reports_to %}
+                        {{ u.reports_to.get_display_name }}
+                      {% else %}
+                        &mdash;
+                      {% endif %}
+                    </td>
+                    <td>
+                      {% if u.is_active %}
+                        <span class="phase-badge phase-badge--done">Active</span>
+                      {% else %}
+                        <span class="phase-badge phase-badge--pending">Inactive</span>
+                      {% endif %}
+                    </td>
+                    <td class="text-end pe-4">
+                      <div class="d-inline-flex gap-2">
+                        <a href="{% url 'accounts:user_edit' u.pk %}" class="btn-outline-app">Edit</a>
+                        {% if u.pk != request.user.pk %}
+                          <form method="post" action="{% url 'accounts:user_toggle' u.pk %}">
+                            {% csrf_token %}
+                            <button type="submit" class="{% if u.is_active %}btn-danger-outline{% else %}btn-outline-app{% endif %}">
+                              {% if u.is_active %}Deactivate{% else %}Activate{% endif %}
+                            </button>
+                          </form>
+                        {% endif %}
+                      </div>
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+
+          <div class="mobile-card-list p-3">
+            {% for u in group.users %}
+              <article class="mobile-data-card">
+                <div class="mobile-data-card__header">
+                  <div class="d-flex align-items-center gap-2">
+                    <span class="avatar-circle" aria-hidden="true">{{ u.get_display_name|slice:":1"|upper }}</span>
+                    <div>
+                      <div class="fw-bold">{{ u.get_display_name }}</div>
+                      <div class="small" style="color: #52525b;">{{ u.username }}</div>
+                    </div>
+                  </div>
+                  {% if u.is_active %}
+                    <span class="phase-badge phase-badge--done">Active</span>
+                  {% else %}
+                    <span class="phase-badge phase-badge--pending">Inactive</span>
+                  {% endif %}
+                </div>
+                <div class="mobile-data-card__meta">
+                  <span class="topic-chip">{{ u.get_role_display }}</span>
+                  {% if u.designation %}<span>{{ u.designation }}</span>{% endif %}
+                  {% if u.reports_to %}<span>Reports to {{ u.reports_to.get_display_name }}</span>{% endif %}
+                </div>
+                <div class="mobile-data-card__actions">
+                  <a href="{% url 'accounts:user_edit' u.pk %}" class="btn-outline-app">Edit</a>
+                  {% if u.pk != request.user.pk %}
+                    <form method="post" action="{% url 'accounts:user_toggle' u.pk %}" class="d-flex">
+                      {% csrf_token %}
+                      <button type="submit" class="w-100 {% if u.is_active %}btn-danger-outline{% else %}btn-outline-app{% endif %}">
+                        {% if u.is_active %}Deactivate{% else %}Activate{% endif %}
+                      </button>
+                    </form>
+                  {% endif %}
+                </div>
+              </article>
+            {% endfor %}
+          </div>
+        </section>
+      {% endfor %}
+    </div>
+  {% else %}
+    <section class="surface-card p-5 text-center" style="color: #52525b;">
+      No users match the selected filters.
+    </section>
+  {% endif %}
+</div>
+{% endblock %}

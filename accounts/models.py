@@ -18,6 +18,27 @@ class User(AbstractUser):
         default=Role.STUDENT,
         help_text="Determines which portal and actions the user can access.",
     )
+    department = models.ForeignKey(
+        "academics.Department",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="members",
+        help_text="Department this staff member, authority, or student belongs to.",
+    )
+    designation = models.CharField(
+        max_length=80,
+        blank=True,
+        help_text="Optional title (e.g., Head of Department, Vice Principal, Senior Faculty, Secretary).",
+    )
+    reports_to = models.ForeignKey(
+        "self",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="direct_reports",
+        help_text="Superior or authority this user reports to.",
+    )
     phone = models.CharField(max_length=20, blank=True)
 
     class Meta:

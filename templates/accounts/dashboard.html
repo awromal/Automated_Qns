@@ -1,115 +1,329 @@
 {% extends "base.html" %}
 
-{% block title %}{{ page_title }} — AUQPG System{% endblock %}
+{% block title %}{{ page_title }} — Paperly{% endblock %}
+{% block topbar_title %}{{ page_title }}{% endblock %}
 
 {% block content %}
-<div class="container py-4 py-md-5">
-  <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-end gap-3 mb-4">
-    <div>
-      <span class="role-badge mb-2">{{ role_badge }}</span>
-      <h1 class="h2 mb-1">{{ page_title }}</h1>
-      <p class="text-secondary mb-0">
-        Signed in as <strong>{{ user.get_display_name }}</strong> ({{ user.username }}).
-      </p>
-    </div>
-    <div class="d-flex flex-wrap gap-2">
-      {% if show_question_actions %}
-        <a href="{% url 'qpaper:generate_paper' %}" class="btn-primary-app">Generate Paper</a>
-        <a href="{% url 'qpaper:upload_paper' %}" class="btn-outline-app">Upload PDF</a>
-        <a href="{% url 'qpaper:bank' %}" class="btn-outline-app">Question Bank</a>
-        <a href="{% url 'qpaper:paper_list' %}" class="btn-outline-app">Saved Papers</a>
-      {% endif %}
-      <a href="{% url 'accounts:change_password' %}" class="btn-outline-app">Change Password</a>
-      {% if user.is_superuser %}
-        <a href="/django-admin/" class="btn-primary-app">Django Admin (Seed/Setup)</a>
-      {% endif %}
-    </div>
-  </div>
+<div class="d-flex flex-column gap-4">
+  {% if show_question_actions %}
+    <!-- Calm, Clear Welcome Banner (no clocks, no clutter, grid layout) -->
+    <section class="surface-card p-4 p-md-5">
+      <div class="welcome-banner">
+        <div class="welcome-banner__text">
+          <h2 class="h3 fw-bold mb-2">Hello, {{ user.get_display_name }}</h2>
+          <p class="mb-0" style="color: #52525b; max-width: 40rem; font-size: 1.05rem;">
+            Create a balanced question paper in two simple steps: choose a ready-made exam pattern, pick your subject, and click generate.
+          </p>
+        </div>
+        <div class="welcome-banner__actions">
+          <a href="{% url 'qpaper:generate_paper' %}" class="btn-primary-app">
+            <i data-lucide="sparkles" style="width: 18px; height: 18px;"></i>
+            <span>Generate Paper</span>
+          </a>
+          <a href="{% url 'qpaper:upload_paper' %}" class="btn-outline-app" style="min-height: 3rem; font-size: 0.95rem;">
+            <i data-lucide="upload" style="width: 18px; height: 18px;"></i>
+            <span>Upload PDF</span>
+          </a>
+        </div>
+      </div>
+    </section>
 
-  <!-- Live Academic Counts -->
-  <section aria-label="Academic database summary" class="mb-4">
+    <!-- Simple 3-Number Overview -->
+    <section aria-label="Overview metrics">
+      <div class="row g-3">
+        <div class="col-12 col-sm-4">
+          <div class="kpi-card py-4">
+            <span class="kpi-card__label" style="font-size: 0.95rem; color: #3f3f46;">Saved Questions</span>
+            <span class="kpi-card__value" style="font-size: 2rem;">{{ stats.question_count }}</span>
+          </div>
+        </div>
+        <div class="col-6 col-sm-4">
+          <div class="kpi-card py-4">
+            <span class="kpi-card__label" style="font-size: 0.95rem; color: #3f3f46;">Subjects</span>
+            <span class="kpi-card__value" style="font-size: 2rem;">{{ stats.subject_count }}</span>
+          </div>
+        </div>
+        <div class="col-6 col-sm-4">
+          <div class="kpi-card py-4">
+            <span class="kpi-card__label" style="font-size: 0.95rem; color: #3f3f46;">Papers Created</span>
+            <span class="kpi-card__value" style="font-size: 2rem;">{{ stats.paper_count }}</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Spacious Quick Start: Exam Templates -->
+    <section class="surface-card p-4 p-md-5">
+      <div class="d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-2 mb-4">
+        <div>
+          <h2 class="h5 fw-bold mb-1">Start from an Exam Pattern</h2>
+          <p class="small mb-0" style="color: #52525b;">Tap any pattern below to open the generator already filled in for you.</p>
+        </div>
+        <a href="{% url 'qpaper:generate_paper' %}" class="btn-dark-app align-self-start align-self-sm-center">See All Options</a>
+      </div>
+
+      {% if active_templates %}
+        <div class="template-list">
+          {% for tpl in active_templates %}
+            <a href="{% url 'qpaper:generate_paper' %}?template={{ tpl.pk }}" class="template-card text-decoration-none">
+              <div class="template-card__main">
+                <span class="icon-tile icon-tile--lg {% cycle 'icon-tile--coral' 'icon-tile--teal' 'icon-tile--blue' 'icon-tile--rose' %}">
+                  <i data-lucide="layout-template"></i>
+                </span>
+                <div class="min-w-0">
+                  <div class="template-card__title">{{ tpl.name }}</div>
+                  <div class="template-card__meta">
+                    {{ tpl.duration_minutes }} minutes &middot; {{ tpl.total_questions }} questions &middot; {{ tpl.pattern_summary }}
+                  </div>
+                </div>
+              </div>
+              <div class="template-card__right">
+                <span class="template-card__marks">{{ tpl.total_marks }} Marks</span>
+                <i data-lucide="chevron-right" style="width: 20px; height: 20px; color: #71717a;"></i>
+              </div>
+            </a>
+          {% endfor %}
+        </div>
+      {% else %}
+        <p class="mb-0" style="color: #52525b;">No exam patterns added yet.</p>
+      {% endif %}
+    </section>
+
+    <!-- 2-Column Easy Reading Row: Subjects + Recent Papers -->
+    <div class="row g-4">
+      <div class="col-12 col-lg-7">
+        <section class="surface-card p-4 p-md-5 h-100">
+          <div class="d-flex justify-content-between align-items-center mb-4">
+            <h2 class="h5 fw-bold mb-0">Your Subjects</h2>
+            <a href="{% url 'qpaper:bank' %}" class="btn-dark-app">Question Bank</a>
+          </div>
+          {% if subject_cards %}
+            <div class="d-flex flex-column gap-3">
+              {% for item in subject_cards %}
+                <div class="list-row-card p-3 flex-wrap flex-sm-nowrap">
+                  <div class="d-flex align-items-center gap-3 min-w-0 flex-grow-1">
+                    <span class="icon-tile icon-tile--lg icon-tile--{{ item.color }}">
+                      <i data-lucide="{{ item.icon }}"></i>
+                    </span>
+                    <div class="min-w-0">
+                      <div class="fw-bold" style="font-size: 1rem;">{{ item.subject.name }}</div>
+                      <div class="small mt-1 tabular-nums" style="color: #52525b;">
+                        {{ item.q_count }} saved question{{ item.q_count|pluralize }} &middot; {{ item.subject.total_units }} units
+                      </div>
+                    </div>
+                  </div>
+                  <div class="d-flex align-items-center gap-3 ms-auto">
+                    <div class="d-flex align-items-center gap-2" title="Bank readiness">
+                      <span class="progress-ring" style="--pct: {{ item.readiness }};" aria-hidden="true"></span>
+                      <span class="small fw-semibold tabular-nums" style="min-width: 2.5rem;">{{ item.readiness }}%</span>
+                    </div>
+                    <a href="{% url 'qpaper:generate_paper' %}" class="btn-outline-app">Open</a>
+                  </div>
+                </div>
+              {% endfor %}
+            </div>
+          {% else %}
+            <p class="mb-0" style="color: #52525b;">No subjects added yet.</p>
+          {% endif %}
+        </section>
+      </div>
+
+      <div class="col-12 col-lg-5">
+        <section class="surface-card p-4 p-md-5 h-100">
+          <div class="d-flex justify-content-between align-items-center mb-4">
+            <h2 class="h5 fw-bold mb-0">Recent Papers</h2>
+            <a href="{% url 'qpaper:paper_list' %}" class="btn-dark-app">View All</a>
+          </div>
+          {% if recent_papers %}
+            <div class="d-flex flex-column gap-3">
+              {% for p in recent_papers %}
+                <a href="{% url 'qpaper:paper_preview' p.pk %}" class="list-row-card p-3">
+                  <div class="d-flex align-items-center gap-3 min-w-0">
+                    <span class="icon-tile {% cycle 'icon-tile--teal' 'icon-tile--coral' 'icon-tile--blue' 'icon-tile--rose' %}">
+                      <i data-lucide="file-text"></i>
+                    </span>
+                    <div class="min-w-0">
+                      <div class="fw-bold" style="font-size: 0.95rem; line-height: 1.35;">{{ p.title }}</div>
+                      <div class="small tabular-nums mt-1" style="color: #52525b;">
+                        {{ p.subject.name }} &middot; {{ p.total_marks }} Marks
+                      </div>
+                    </div>
+                  </div>
+                </a>
+              {% endfor %}
+            </div>
+          {% else %}
+            <p class="mb-3" style="color: #52525b;">You haven't created a question paper yet.</p>
+            <a href="{% url 'qpaper:generate_paper' %}" class="btn-primary-app">Create Your First Paper</a>
+          {% endif %}
+        </section>
+      </div>
+    </div>
+
+  {% else %}
+    <!-- Clean In-App Admin / College / Staff Dashboard (no raw Django Admin) -->
+    <section class="surface-card p-4 p-md-5">
+      <div class="welcome-banner">
+        <div class="welcome-banner__text">
+          <span class="role-badge mb-2">{{ role_badge }}</span>
+          <h2 class="h3 fw-bold mb-2">Hello, {{ user.get_display_name }}</h2>
+          <p class="mb-0" style="color: #52525b; font-size: 1.05rem;">
+            Everything you need to manage exam templates, subjects, courses, and users is right here.
+          </p>
+        </div>
+        <div class="welcome-banner__actions">
+          <a href="{% url 'qpaper:template_add' %}" class="btn-primary-app">
+            <i data-lucide="plus" style="width: 18px; height: 18px;"></i>
+            <span>New Template</span>
+          </a>
+          {% if is_admin_dashboard %}
+            <a href="{% url 'accounts:subject_add' %}" class="btn-outline-app" style="min-height: 3rem;">Add Subject</a>
+          {% endif %}
+        </div>
+      </div>
+    </section>
+
     <div class="row g-3">
       <div class="col-6 col-lg-3">
-        <div class="surface-card stat-card h-100">
-          <div class="stat-label">Departments</div>
-          <div class="stat-value">{{ stats.department_count }}</div>
+        <div class="kpi-card py-4">
+          <span class="kpi-card__label">Templates</span>
+          <span class="kpi-card__value">{{ stats.template_count|default:0 }}</span>
         </div>
       </div>
       <div class="col-6 col-lg-3">
-        <div class="surface-card stat-card h-100">
-          <div class="stat-label">Courses</div>
-          <div class="stat-value">{{ stats.course_count }}</div>
+        <div class="kpi-card py-4">
+          <span class="kpi-card__label">Subjects</span>
+          <span class="kpi-card__value">{{ stats.subject_count }}</span>
         </div>
       </div>
       <div class="col-6 col-lg-3">
-        <div class="surface-card stat-card h-100">
-          <div class="stat-label">Subjects</div>
-          <div class="stat-value">{{ stats.subject_count }}</div>
+        <div class="kpi-card py-4">
+          <span class="kpi-card__label">{% if is_admin_dashboard %}Users{% else %}Courses{% endif %}</span>
+          <span class="kpi-card__value">{% if is_admin_dashboard %}{{ stats.user_count }}{% else %}{{ stats.course_count }}{% endif %}</span>
         </div>
       </div>
       <div class="col-6 col-lg-3">
-        <div class="surface-card stat-card h-100">
-          <div class="stat-label">Syllabus Units</div>
-          <div class="stat-value">{{ stats.syllabus_count }}</div>
+        <div class="kpi-card py-4">
+          <span class="kpi-card__label">{% if is_admin_dashboard %}Papers{% else %}Departments{% endif %}</span>
+          <span class="kpi-card__value">{% if is_admin_dashboard %}{{ stats.paper_count }}{% else %}{{ stats.department_count }}{% endif %}</span>
         </div>
       </div>
     </div>
-  </section>
 
-  <div class="row g-4">
-    <!-- Seeded Subjects Preview -->
-    <div class="col-12 col-lg-7">
-      <section class="surface-card p-4 h-100" aria-labelledby="subjects-heading">
-        <h2 id="subjects-heading" class="h5 mb-3">Available Subjects</h2>
-        {% if subjects %}
-          <div class="table-responsive">
-            <table class="table table-app align-middle">
-              <thead>
-                <tr>
-                  <th scope="col">Code</th>
-                  <th scope="col">Subject</th>
-                  <th scope="col">Course</th>
-                  <th scope="col" class="text-end">Sem</th>
-                  <th scope="col" class="text-end">Units</th>
-                </tr>
-              </thead>
-              <tbody>
-                {% for subject in subjects %}
-                  <tr>
-                    <td class="tabular-nums fw-semibold">{{ subject.code }}</td>
-                    <td>{{ subject.name }}</td>
-                    <td>{{ subject.course.code }}</td>
-                    <td class="text-end tabular-nums">{{ subject.semester }}</td>
-                    <td class="text-end tabular-nums">{{ subject.total_units }}</td>
-                  </tr>
-                {% endfor %}
-              </tbody>
-            </table>
-          </div>
-        {% else %}
-          <p class="text-secondary mb-0">
-            No subjects loaded yet. Run <code>python manage.py seed_phase1</code> to add sample BCA subjects.
-          </p>
+    {% if is_admin_dashboard %}
+      <!-- Spacious Management Cards -->
+      <section class="surface-card p-4 p-md-5">
+        <h2 class="h5 fw-bold mb-4">Manage Your System</h2>
+        <div class="template-list">
+          <a href="{% url 'qpaper:template_list' %}" class="template-card text-decoration-none">
+            <div class="template-card__main">
+              <span class="icon-tile icon-tile--lg icon-tile--coral"><i data-lucide="layout-template"></i></span>
+              <div>
+                <div class="template-card__title">Exam Paper Templates</div>
+                <div class="template-card__meta">Set section marks, duration, and difficulty weightage for students</div>
+              </div>
+            </div>
+            <div class="template-card__right">
+              <span class="template-card__marks">{{ stats.template_count }} total</span>
+              <i data-lucide="chevron-right" style="width: 20px; height: 20px; color: #71717a;"></i>
+            </div>
+          </a>
+
+          <a href="{% url 'accounts:manage_subjects' %}" class="template-card text-decoration-none">
+            <div class="template-card__main">
+              <span class="icon-tile icon-tile--lg icon-tile--teal"><i data-lucide="book-open"></i></span>
+              <div>
+                <div class="template-card__title">Subjects &amp; Units</div>
+                <div class="template-card__meta">Add, edit, or remove subjects and manage unit counts</div>
+              </div>
+            </div>
+            <div class="template-card__right">
+              <span class="template-card__marks">{{ stats.subject_count }} total</span>
+              <i data-lucide="chevron-right" style="width: 20px; height: 20px; color: #71717a;"></i>
+            </div>
+          </a>
+
+          <a href="{% url 'accounts:manage_users' %}" class="template-card text-decoration-none">
+            <div class="template-card__main">
+              <span class="icon-tile icon-tile--lg icon-tile--blue"><i data-lucide="users"></i></span>
+              <div>
+                <div class="template-card__title">Users &amp; Roles</div>
+                <div class="template-card__meta">Create accounts for students, staff, and colleges or toggle access</div>
+              </div>
+            </div>
+            <div class="template-card__right">
+              <span class="template-card__marks">{{ stats.user_count }} total</span>
+              <i data-lucide="chevron-right" style="width: 20px; height: 20px; color: #71717a;"></i>
+            </div>
+          </a>
+
+          <a href="{% url 'accounts:manage_departments' %}" class="template-card text-decoration-none">
+            <div class="template-card__main">
+              <span class="icon-tile icon-tile--lg icon-tile--rose"><i data-lucide="building-2"></i></span>
+              <div>
+                <div class="template-card__title">Departments &amp; Courses</div>
+                <div class="template-card__meta">Organize academic departments and degree programs</div>
+              </div>
+            </div>
+            <div class="template-card__right">
+              <span class="template-card__marks">{{ stats.department_count }} dept / {{ stats.course_count }} course</span>
+              <i data-lucide="chevron-right" style="width: 20px; height: 20px; color: #71717a;"></i>
+            </div>
+          </a>
+        </div>
+      </section>
+    {% endif %}
+
+    <section class="surface-card p-4 p-md-5">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h5 fw-bold mb-0">Subjects</h2>
+        {% if is_admin_dashboard %}
+          <a href="{% url 'accounts:manage_subjects' %}" class="btn-dark-app">Manage All</a>
         {% endif %}
-      </section>
-    </div>
-
-    <!-- Upcoming PDF Modules for This Role -->
-    <div class="col-12 col-lg-5">
-      <section class="surface-card p-4 h-100" aria-labelledby="modules-heading">
-        <h2 id="modules-heading" class="h5 mb-3">Role Modules Roadmap</h2>
-        <ul class="list-group list-group-flush">
-          {% for title, phase, state in planned_modules %}
-            <li class="list-group-item bg-transparent px-0 d-flex justify-content-between align-items-center gap-2 dashboard-list-item">
-              <span>{{ title }}</span>
-              <span class="phase-badge {% if state == 'done' %}phase-badge--done{% elif state == 'next' %}phase-badge--next{% else %}phase-badge--pending{% endif %}">
-                {{ phase }}
-              </span>
-            </li>
+      </div>
+      {% if subjects %}
+        <div class="desktop-table-only table-responsive">
+          <table class="table align-middle mb-0">
+            <thead>
+              <tr>
+                <th scope="col">Code</th>
+                <th scope="col">Subject</th>
+                <th scope="col">Course</th>
+                <th scope="col" class="text-end">Sem</th>
+                <th scope="col" class="text-end">Units</th>
+              </tr>
+            </thead>
+            <tbody>
+              {% for subject in subjects %}
+                <tr>
+                  <td class="tabular-nums fw-semibold">{{ subject.code }}</td>
+                  <td>{{ subject.name }}</td>
+                  <td>{{ subject.course.code }}</td>
+                  <td class="text-end tabular-nums">{{ subject.semester }}</td>
+                  <td class="text-end tabular-nums">{{ subject.total_units }}</td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        <div class="mobile-card-list">
+          {% for subject in subjects %}
+            <div class="mobile-data-card">
+              <div class="mobile-data-card__header">
+                <span class="topic-chip tabular-nums">{{ subject.code }}</span>
+                <span class="small fw-semibold" style="color: #52525b;">{{ subject.course.code }}</span>
+              </div>
+              <div class="mobile-data-card__title">{{ subject.name }}</div>
+              <div class="mobile-data-card__meta tabular-nums">
+                <span>Semester {{ subject.semester }}</span>
+                <span>&middot;</span>
+                <span>{{ subject.total_units }} Units</span>
+              </div>
+            </div>
           {% endfor %}
-        </ul>
-      </section>
-    </div>
-  </div>
+        </div>
+      {% endif %}
+    </section>
+  {% endif %}
 </div>
 {% endblock %}

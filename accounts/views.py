@@ -8,7 +8,7 @@ from django.utils.http import url_has_allowed_host_and_scheme
 from django.views.decorators.http import require_POST
 
 from academics.models import Course, Department, Subject, Syllabus
-from qpaper.models import GeneratedPaper, Question
+from qpaper.models import GeneratedPaper, OldQuestionPaper, PaperTemplate, Question
 
 from .decorators import role_required
 from .forms import StyledLoginForm, StyledPasswordChangeForm
@@ -99,75 +99,123 @@ def change_password_view(request):
 
 @role_required(User.Role.ADMIN)
 def admin_dashboard_view(request):
-    """Admin (University) landing dashboard."""
+    """Admin (University) landing dashboard with full in-app management."""
+    stats = _academic_counts()
+    stats["template_count"] = PaperTemplate.objects.count()
+    stats["user_count"] = User.objects.count()
+    stats["paper_count"] = GeneratedPaper.objects.count()
+    stats["question_count"] = Question.objects.count()
     context = {
         "page_title": "Admin Dashboard",
-        "role_badge": "Admin (University)",
-        "stats": _academic_counts(),
+        "role_badge": "Admin",
+        "is_admin_dashboard": True,
+        "stats": stats,
         "subjects": Subject.objects.select_related("course", "course__department").all()[:8],
-        "planned_modules": [
-            ("Verify College & Course Requests", "Phase 4", "pending"),
-            ("Manage Staff, Departments, Courses, Subjects & Syllabus", "Phase 4", "pending"),
-            ("Manage Notifications", "Phase 4", "pending"),
-            ("View Students & Timetable", "Phase 4", "pending"),
-        ],
+        "recent_templates": PaperTemplate.objects.order_by("-created_at")[:5],
     }
     return render(request, "accounts/dashboard.html", context)
 
 
 @role_required(User.Role.COLLEGE)
 def college_dashboard_view(request):
-    """College landing dashboard."""
+    """College landing dashboard scoped to user's department when assigned."""
+    from qpaper.views import _scoped_papers, _scoped_subjects, _scoped_templates
+
+    subjects = list(_scoped_subjects(request.user)[:8])
     context = {
         "page_title": "College Dashboard",
         "role_badge": "College Portal",
-        "stats": _academic_counts(),
-        "subjects": Subject.objects.select_related("course", "course__department").all()[:8],
-        "planned_modules": [
-            ("Manage Profile", "Phase 5", "pending"),
-            ("View Courses & Send Requests", "Phase 5", "pending"),
-            ("Manage Students & Admissions", "Phase 5", "pending"),
-            ("View Notifications", "Phase 5", "pending"),
-        ],
+        "stats": {
+            "department_count": 1 if request.user.department_id else Department.objects.count(),
+            "course_count": Course.objects.filter(department_id=request.user.department_id).count()
+            if request.user.department_id
+            else Course.objects.count(),
+            "subject_count": _scoped_subjects(request.user).count(),
+            "syllabus_count": Syllabus.objects.filter(subject__in=_scoped_subjects(request.user)).count(),
+            "template_count": _scoped_templates(request.user).count(),
+            "paper_count": _scoped_papers(request.user).count(),
+        },
+        "subjects": subjects,
     }
     return render(request, "accounts/dashboard.html", context)
 
 
 @role_required(User.Role.STAFF)
 def staff_dashboard_view(request):
-    """Staff (University Staff) landing dashboard."""
+    """Staff (University Staff / HOD) landing dashboard scoped to their department."""
+    from qpaper.views import _scoped_papers, _scoped_subjects, _scoped_templates
+
+    subjects = list(_scoped_subjects(request.user)[:8])
     context = {
         "page_title": "Staff Dashboard",
-        "role_badge": "University Staff",
-        "stats": _academic_counts(),
-        "subjects": Subject.objects.select_related("course", "course__department").all()[:8],
-        "planned_modules": [
-            ("View Profile", "Phase 6", "pending"),
-            ("Manage Timetable", "Phase 6", "pending"),
-            ("View Notifications", "Phase 6", "pending"),
-            ("View Application Details", "Phase 6", "pending"),
-        ],
+        "role_badge": request.user.designation or "Department Staff",
+        "stats": {
+            "department_count": 1 if request.user.department_id else 0,
+            "course_count": Course.objects.filter(department_id=request.user.department_id).count()
+            if request.user.department_id
+            else 0,
+            "subject_count": _scoped_subjects(request.user).count(),
+            "syllabus_count": Syllabus.objects.filter(subject__in=_scoped_subjects(request.user)).count(),
+            "template_count": _scoped_templates(request.user).count(),
+            "paper_count": _scoped_papers(request.user).count(),
+        },
+        "subjects": subjects,
     }
     return render(request, "accounts/dashboard.html", context)
 
 
 @role_required(User.Role.STUDENT)
 def student_dashboard_view(request):
-    """Student landing dashboard (links to NLP question bank & generator)."""
-    stats = _academic_counts()
-    stats["question_count"] = Question.objects.count()
-    stats["paper_count"] = GeneratedPaper.objects.count()
+    """Student landing dashboard strictly scoped to their department & own papers."""
+    from qpaper.views import _scoped_papers, _scoped_subjects, _scoped_templates
+
+    subjects_qs = _scoped_subjects(request.user)
+    own_papers_qs = _scoped_papers(request.user)
+    dept_questions_qs = Question.objects.filter(subject__in=subjects_qs)
+
+    stats = {
+        "question_count": dept_questions_qs.count(),
+        "subject_count": subjects_qs.count(),
+        "pdf_count": OldQuestionPaper.objects.filter(subject__in=subjects_qs).count(),
+        "paper_count": own_papers_qs.count(),
+    }
+
+    tile_styles = [
+        ("teal", "database"),
+        ("coral", "cpu"),
+        ("blue", "code-2"),
+        ("rose", "book-open"),
+    ]
+    subject_cards = []
+    for idx, subj in enumerate(subjects_qs):
+        q_count = dept_questions_qs.filter(subject=subj).count()
+        pdf_q_count = dept_questions_qs.filter(subject=subj, old_paper__isnull=False).count()
+        readiness = min(100, round((q_count / 25) * 100)) if q_count else 0
+        color, icon = tile_styles[idx % len(tile_styles)]
+        subject_cards.append(
+            {
+                "subject": subj,
+                "q_count": q_count,
+                "pdf_q_count": pdf_q_count,
+                "readiness": readiness,
+                "color": color,
+                "icon": icon,
+            }
+        )
+
+    recent_questions = list(dept_questions_qs.select_related("subject").order_by("-created_at", "-id")[:4])
+    recent_papers = list(own_papers_qs.order_by("-generated_at")[:4])
+    active_templates = list(_scoped_templates(request.user, active_only=True)[:4])
+
     context = {
-        "page_title": "Student Dashboard",
-        "role_badge": "Student Portal",
+        "page_title": "Dashboard",
+        "role_badge": "Student",
         "stats": stats,
         "show_question_actions": True,
-        "subjects": Subject.objects.select_related("course", "course__department").all()[:8],
-        "planned_modules": [
-            ("Manage Old Question Using NLP", "Ready", "done"),
-            ("Generate Question Paper & PDF Export", "Ready", "done"),
-            ("Manage Profile, View Admission & Notifications", "Phase 6", "pending"),
-            ("View Timetable & Syllabus", "Phase 6", "pending"),
-        ],
+        "subject_cards": subject_cards,
+        "recent_questions": recent_questions,
+        "recent_papers": recent_papers,
+        "active_templates": active_templates,
+        "subjects": list(subjects_qs[:8]),
     }
     return render(request, "accounts/dashboard.html", context)

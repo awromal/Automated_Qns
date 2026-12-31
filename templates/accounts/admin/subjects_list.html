@@ -1,0 +1,161 @@
+{% extends "base.html" %}
+
+{% block title %}Subjects by Department — Paperly Admin{% endblock %}
+{% block topbar_title %}Subjects{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column gap-4">
+  <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+    <div>
+      <h2 class="h4 fw-bold mb-1">Subjects by Department</h2>
+      <p class="mb-0" style="color: #52525b;">
+        {{ total_subjects }} subject{{ total_subjects|pluralize }} grouped under their department, course, and assigned authority.
+      </p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      <a href="{% url 'accounts:manage_departments' %}" class="btn-outline-app">Departments</a>
+      <a href="{% url 'accounts:subject_add' %}" class="btn-primary-app">
+        <i data-lucide="plus" style="width: 18px; height: 18px;"></i>
+        <span>Add Subject</span>
+      </a>
+    </div>
+  </div>
+
+  <!-- Department Filter Pills (scales cleanly even with 23+ departments) -->
+  {% if departments_all %}
+    <div class="surface-card p-3">
+      <form method="get" class="d-flex flex-column flex-sm-row align-items-sm-center gap-2">
+        <label class="form-label mb-0 fw-semibold flex-shrink-0" for="dept-filter">Department:</label>
+        <select id="dept-filter" name="department" class="form-select" style="max-width: 22rem;">
+          <option value="">All Departments ({{ departments_all|length }})</option>
+          {% for d in departments_all %}
+            <option value="{{ d.pk }}" {% if dept_filter == d.pk|stringformat:"s" %}selected{% endif %}>
+              {% if d.code %}{{ d.code }} — {% endif %}{{ d.name }}
+            </option>
+          {% endfor %}
+        </select>
+        <button type="submit" class="btn-dark-app" style="min-height: 2.75rem;">Filter</button>
+        {% if dept_filter %}
+          <a href="{% url 'accounts:manage_subjects' %}" class="btn-outline-app" style="min-height: 2.75rem;">Reset</a>
+        {% endif %}
+      </form>
+    </div>
+  {% endif %}
+
+  {% if grouped_departments %}
+    <div class="d-flex flex-column gap-4">
+      {% for group in grouped_departments %}
+        <section class="surface-card overflow-hidden">
+          <!-- Department Header -->
+          <div class="p-4 border-bottom d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3" style="background-color: #fafafa; border-color: var(--color-border) !important;">
+            <div>
+              <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+                {% if group.department.code %}
+                  <span class="topic-chip tabular-nums fw-bold">{{ group.department.code }}</span>
+                {% endif %}
+                <h3 class="h5 fw-bold mb-0">{{ group.department.name }}</h3>
+                <span class="phase-badge phase-badge--pending tabular-nums">{{ group.subject_count }} subject{{ group.subject_count|pluralize }}</span>
+              </div>
+              <div class="small" style="color: #52525b;">
+                {% if group.department.head %}
+                  Authority: <strong>{{ group.department.head.get_display_name }}</strong>
+                  {% if group.department.head.designation %}({{ group.department.head.designation }}){% endif %}
+                {% else %}
+                  No department authority assigned yet &middot; <a href="{% url 'accounts:manage_departments' %}">Assign authority</a>
+                {% endif %}
+              </div>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+              <a href="{% url 'accounts:manage_users' %}?department={{ group.department.pk }}" class="btn-outline-app">View Members</a>
+            </div>
+          </div>
+
+          <!-- Courses & Subjects Inside Department -->
+          <div class="p-4 d-flex flex-column gap-4">
+            {% if group.courses %}
+              {% for cgroup in group.courses %}
+                <div>
+                  <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                    <div>
+                      <span class="fw-bold">{{ cgroup.course.code }}</span>
+                      <span style="color: #52525b;">&mdash; {{ cgroup.course.name }}</span>
+                    </div>
+                    <a href="{% url 'accounts:subject_add' %}?course={{ cgroup.course.pk }}" class="btn-outline-app" style="min-height: 2.15rem; font-size: 0.8rem;">
+                      + Add Subject
+                    </a>
+                  </div>
+
+                  {% if cgroup.subjects %}
+                    <div class="desktop-table-only table-responsive border rounded-3" style="border-color: var(--color-border) !important;">
+                      <table class="table align-middle mb-0">
+                        <thead>
+                          <tr>
+                            <th scope="col" class="ps-3">Subject</th>
+                            <th scope="col" class="text-end">Semester</th>
+                            <th scope="col" class="text-end">Units</th>
+                            <th scope="col" class="text-end">Questions</th>
+                            <th scope="col" class="text-end pe-3">Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {% for subj in cgroup.subjects %}
+                            <tr>
+                              <td class="ps-3">
+                                <div class="fw-bold">{{ subj.name }}</div>
+                                <div class="small tabular-nums" style="color: #52525b;">{{ subj.code }}</div>
+                              </td>
+                              <td class="text-end tabular-nums">Sem {{ subj.semester }}</td>
+                              <td class="text-end tabular-nums">{{ subj.total_units }}</td>
+                              <td class="text-end tabular-nums fw-semibold">{{ subj.question_count }}</td>
+                              <td class="text-end pe-3">
+                                <div class="d-inline-flex gap-2">
+                                  <a href="{% url 'accounts:subject_edit' subj.pk %}" class="btn-outline-app">Edit</a>
+                                  <a href="{% url 'accounts:subject_delete' subj.pk %}" class="btn-danger-outline">Delete</a>
+                                </div>
+                              </td>
+                            </tr>
+                          {% endfor %}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <div class="mobile-card-list">
+                      {% for subj in cgroup.subjects %}
+                        <article class="mobile-data-card">
+                          <div class="mobile-data-card__header">
+                            <span class="topic-chip tabular-nums">{{ subj.code }}</span>
+                            <span class="small fw-semibold tabular-nums" style="color: var(--color-primary);">{{ subj.question_count }} Qs</span>
+                          </div>
+                          <div class="mobile-data-card__title">{{ subj.name }}</div>
+                          <div class="mobile-data-card__meta tabular-nums">
+                            <span>Sem {{ subj.semester }}</span>
+                            <span>&middot;</span>
+                            <span>{{ subj.total_units }} Units</span>
+                          </div>
+                          <div class="mobile-data-card__actions">
+                            <a href="{% url 'accounts:subject_edit' subj.pk %}" class="btn-outline-app">Edit</a>
+                            <a href="{% url 'accounts:subject_delete' subj.pk %}" class="btn-danger-outline">Delete</a>
+                          </div>
+                        </article>
+                      {% endfor %}
+                    </div>
+                  {% else %}
+                    <p class="small mb-0" style="color: #52525b;">No subjects added under {{ cgroup.course.code }} yet.</p>
+                  {% endif %}
+                </div>
+              {% endfor %}
+            {% else %}
+              <p class="small mb-0" style="color: #52525b;">No courses created under this department yet.</p>
+            {% endif %}
+          </div>
+        </section>
+      {% endfor %}
+    </div>
+  {% else %}
+    <section class="surface-card p-5 text-center">
+      <p class="mb-3" style="color: #52525b;">No departments found. Create a department and course first.</p>
+      <a href="{% url 'accounts:manage_departments' %}" class="btn-primary-app">Manage Departments</a>
+    </section>
+  {% endif %}
+</div>
+{% endblock %}

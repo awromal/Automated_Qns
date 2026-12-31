@@ -1,12 +1,26 @@
 """Core Phase 1 academic models required as foreign keys for the question bank."""
+from django.conf import settings
 from django.core.validators import MinValueValidator
 from django.db import models
 
 
 class Department(models.Model):
-    """University academic department."""
+    """University academic department with optional code and authority/head."""
 
     name = models.CharField(max_length=120, unique=True)
+    code = models.CharField(
+        max_length=16,
+        blank=True,
+        help_text="Short department code (e.g., CS, ECE, MECH).",
+    )
+    head = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="headed_departments",
+        help_text="Designated authority / Head of Department responsible for this department.",
+    )
     description = models.TextField(blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
@@ -14,7 +28,7 @@ class Department(models.Model):
         ordering = ["name"]
 
     def __str__(self) -> str:
-        return self.name
+        return f"{self.code} — {self.name}" if self.code else self.name
 
 
 class Course(models.Model):

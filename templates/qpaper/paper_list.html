@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 
-{% block title %}Saved Question Papers — AUQPG System{% endblock %}
+{% block title %}Saved Question Papers — Paperly{% endblock %}
+{% block topbar_title %}Saved Papers{% endblock %}
 
 {% block content %}
 <div class="container py-4 py-md-5">
@@ -17,7 +18,7 @@
 
   <section class="surface-card p-3 p-md-4" aria-label="Saved question papers list">
     {% if papers %}
-      <div class="table-responsive" tabindex="0" aria-label="Saved question papers table">
+      <div class="desktop-table-only table-responsive" tabindex="0" aria-label="Saved question papers table">
         <table class="table table-app align-middle">
           <thead>
             <tr>
@@ -48,6 +49,28 @@
             {% endfor %}
           </tbody>
         </table>
+      </div>
+
+      <div class="mobile-card-list">
+        {% for paper in papers %}
+          <article class="mobile-data-card">
+            <div class="mobile-data-card__header">
+              <span class="topic-chip tabular-nums">{{ paper.subject.code }}</span>
+              <strong class="tabular-nums" style="color: var(--color-primary);">{{ paper.total_marks }} Marks</strong>
+            </div>
+            <div class="mobile-data-card__title">{{ paper.title }}</div>
+            <div class="mobile-data-card__meta tabular-nums">
+              <span>E/M/H: {{ paper.easy_pct }}/{{ paper.medium_pct }}/{{ paper.hard_pct }}%</span>
+              <span>&middot;</span>
+              <span>{{ paper.generated_at|date:"d M Y" }}</span>
+            </div>
+            <div class="mobile-data-card__actions">
+              <a href="{% url 'qpaper:paper_preview' paper.pk %}" class="btn-outline-app">Preview</a>
+              <a href="{% url 'qpaper:paper_pdf' paper.pk %}" class="btn-primary-app">PDF</a>
+              <a href="{% url 'qpaper:paper_delete' paper.pk %}" class="btn-danger-outline">Delete</a>
+            </div>
+          </article>
+        {% endfor %}
       </div>
     {% else %}
       <div class="text-center py-5">

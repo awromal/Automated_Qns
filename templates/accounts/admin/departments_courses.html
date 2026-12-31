@@ -1,0 +1,150 @@
+{% extends "base.html" %}
+
+{% block title %}Departments & Courses — Paperly Admin{% endblock %}
+{% block topbar_title %}Departments &amp; Courses{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-column gap-4">
+  <div>
+    <h2 class="h4 fw-bold mb-1">Departments &amp; Courses</h2>
+    <p class="mb-0" style="color: #52525b;">
+      Organize each university department with its short code, assigned authority (HOD), courses, staff, and students.
+    </p>
+  </div>
+
+  <div class="row g-4">
+    <!-- Departments -->
+    <div class="col-12 col-lg-6 d-flex flex-column gap-3">
+      <section class="surface-card p-4">
+        <h3 class="h6 fw-bold mb-3">Add Department</h3>
+        <form method="post" class="d-flex flex-column gap-3">
+          {% csrf_token %}
+          <div class="row g-3">
+            <div class="col-8">
+              <label class="form-label" for="{{ dept_form.name.id_for_label }}">Department name</label>
+              {{ dept_form.name }}
+            </div>
+            <div class="col-4">
+              <label class="form-label" for="{{ dept_form.code.id_for_label }}">Code</label>
+              {{ dept_form.code }}
+            </div>
+          </div>
+          <div>
+            <label class="form-label" for="{{ dept_form.head.id_for_label }}">Department authority (HOD / Head)</label>
+            {{ dept_form.head }}
+          </div>
+          <div>
+            <label class="form-label" for="{{ dept_form.description.id_for_label }}">Short note (optional)</label>
+            {{ dept_form.description }}
+          </div>
+          <button type="submit" name="submit_dept" class="btn-primary-app align-self-start">Add Department</button>
+        </form>
+      </section>
+
+      <section class="surface-card p-4">
+        <h3 class="h6 fw-bold mb-3">Departments ({{ departments|length }})</h3>
+        {% if departments %}
+          <div class="d-flex flex-column gap-3">
+            {% for d in departments %}
+              <div class="p-3 rounded-3 border" style="border-color: var(--color-border) !important;">
+                <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                  <div>
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                      {% if d.code %}<span class="topic-chip tabular-nums fw-bold">{{ d.code }}</span>{% endif %}
+                      <span class="fw-bold">{{ d.name }}</span>
+                    </div>
+                    <div class="small mt-1" style="color: #52525b;">
+                      {% if d.head %}
+                        Authority: <strong>{{ d.head.get_display_name }}</strong>
+                      {% else %}
+                        No authority assigned yet
+                      {% endif %}
+                    </div>
+                  </div>
+                  <form method="post" action="{% url 'accounts:department_delete' d.pk %}">
+                    {% csrf_token %}
+                    <button type="submit" class="btn-danger-outline">Remove</button>
+                  </form>
+                </div>
+                <div class="d-flex flex-wrap gap-3 small tabular-nums pt-2 border-top" style="border-color: var(--color-border) !important; color: #52525b;">
+                  <a href="{% url 'accounts:manage_subjects' %}?department={{ d.pk }}" class="text-decoration-none fw-semibold" style="color: var(--color-primary);">
+                    {{ d.course_count }} course{{ d.course_count|pluralize }}
+                  </a>
+                  <a href="{% url 'accounts:manage_users' %}?department={{ d.pk }}&role=STAFF" class="text-decoration-none" style="color: #52525b;">
+                    {{ d.staff_count }} staff
+                  </a>
+                  <a href="{% url 'accounts:manage_users' %}?department={{ d.pk }}&role=STUDENT" class="text-decoration-none" style="color: #52525b;">
+                    {{ d.student_count }} student{{ d.student_count|pluralize }}
+                  </a>
+                  <span>{{ d.template_count }} template{{ d.template_count|pluralize }}</span>
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="mb-0" style="color: #52525b;">No departments yet.</p>
+        {% endif %}
+      </section>
+    </div>
+
+    <!-- Courses -->
+    <div class="col-12 col-lg-6 d-flex flex-column gap-3">
+      <section class="surface-card p-4">
+        <h3 class="h6 fw-bold mb-3">Add Course</h3>
+        <form method="post" class="d-flex flex-column gap-3">
+          {% csrf_token %}
+          <div>
+            <label class="form-label" for="{{ course_form.department.id_for_label }}">Department</label>
+            {{ course_form.department }}
+          </div>
+          <div class="row g-3">
+            <div class="col-8">
+              <label class="form-label" for="{{ course_form.name.id_for_label }}">Course name</label>
+              {{ course_form.name }}
+            </div>
+            <div class="col-4">
+              <label class="form-label" for="{{ course_form.code.id_for_label }}">Code</label>
+              {{ course_form.code }}
+            </div>
+          </div>
+          <div class="row g-3">
+            <div class="col-6">
+              <label class="form-label" for="{{ course_form.duration_years.id_for_label }}">Years</label>
+              {{ course_form.duration_years }}
+            </div>
+            <div class="col-6">
+              <label class="form-label" for="{{ course_form.total_semesters.id_for_label }}">Semesters</label>
+              {{ course_form.total_semesters }}
+            </div>
+          </div>
+          <button type="submit" name="submit_course" class="btn-primary-app align-self-start">Add Course</button>
+        </form>
+      </section>
+
+      <section class="surface-card p-4">
+        <h3 class="h6 fw-bold mb-3">Courses ({{ courses|length }})</h3>
+        {% if courses %}
+          <div class="d-flex flex-column gap-2">
+            {% for c in courses %}
+              <div class="list-row-card p-3">
+                <div>
+                  <div class="fw-bold">{{ c.code }} &mdash; {{ c.name }}</div>
+                  <div class="small tabular-nums" style="color: #52525b;">
+                    {{ c.department.name }} &middot; {{ c.subject_count }} subject{{ c.subject_count|pluralize }}
+                  </div>
+                </div>
+                <form method="post" action="{% url 'accounts:course_delete' c.pk %}">
+                  {% csrf_token %}
+                  <button type="submit" class="btn-danger-outline">Remove</button>
+                </form>
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <p class="mb-0" style="color: #52525b;">No courses yet.</p>
+        {% endif %}
+      </section>
+    </div>
+  </div>
+</div>
+{% endblock %}

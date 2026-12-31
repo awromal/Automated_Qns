@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 
-{% block title %}Question Bank — AUQPG System{% endblock %}
+{% block title %}Question Bank — Paperly{% endblock %}
+{% block topbar_title %}Question Bank{% endblock %}
 
 {% block content %}
 <div class="container py-4 py-md-5">
@@ -105,12 +106,12 @@
     </form>
   </search>
 
-  <!-- Question Table -->
+  <!-- Question Table (Desktop) & Tappable Cards (Mobile) -->
   <section class="surface-card p-3 p-md-4" aria-label="Questions list">
     {% if questions %}
-      <div class="table-responsive" tabindex="0" aria-label="Scrollable question bank table">
+      <div class="desktop-table-only table-responsive" tabindex="0" aria-label="Scrollable question bank table">
         <table class="table table-app align-middle">
-          <caption class="visually-hidden-polite">Categorized historical university exam questions</caption>
+          <caption class="visually-hidden">Categorized historical university exam questions</caption>
           <thead>
             <tr>
               <th scope="col">Subject</th>
@@ -134,7 +135,7 @@
                     {% if q.detected_keywords %}
                       <span class="small text-secondary">Topics: {{ q.detected_keywords }}</span>
                     {% endif %}
-                    {% if q.is_similar_flag %}
+                    {% if q.is_similar_flag and q.similar_to_id %}
                       <span class="similar-badge">Similar to #{{ q.similar_to_id }}</span>
                     {% endif %}
                     {% if q.old_paper %}
@@ -158,6 +159,33 @@
             {% endfor %}
           </tbody>
         </table>
+      </div>
+
+      <div class="mobile-card-list">
+        {% for q in questions %}
+          <article class="mobile-data-card">
+            <div class="mobile-data-card__header">
+              <div class="d-flex flex-wrap gap-2 align-items-center">
+                <span class="topic-chip tabular-nums">{{ q.subject.code }}</span>
+                <span class="diff-badge diff-badge--{{ q.difficulty|lower }}">{{ q.get_difficulty_display }}</span>
+              </div>
+              <strong class="tabular-nums" style="color: var(--color-primary);">{{ q.marks }} Marks</strong>
+            </div>
+            <div class="mobile-data-card__title">{{ q.question_text }}</div>
+            <div class="mobile-data-card__meta tabular-nums">
+              <span>Unit {{ q.unit_number }}</span>
+              <span>&middot;</span>
+              <span>Asked {{ q.frequency_count }}&times;</span>
+              {% if q.is_similar_flag and q.similar_to_id %}
+                <span class="similar-badge">Similar to #{{ q.similar_to_id }}</span>
+              {% endif %}
+            </div>
+            <div class="mobile-data-card__actions">
+              <a href="{% url 'qpaper:question_edit' q.pk %}" class="btn-outline-app">Edit</a>
+              <a href="{% url 'qpaper:question_delete' q.pk %}" class="btn-danger-outline">Delete</a>
+            </div>
+          </article>
+        {% endfor %}
       </div>
     {% else %}
       <div class="text-center py-5">
