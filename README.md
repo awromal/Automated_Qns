@@ -56,6 +56,7 @@ python manage.py migrate
 python manage.py seed_phase1
 python manage.py seed_phase2
 python manage.py seed_templates
+python manage.py seed_bulk_data  # Optional: populates 6 depts, 12 courses, 26 subjects, 41+ users, 15 templates, 270+ questions
 python manage.py runserver 127.0.0.1:8001
 ```
 
