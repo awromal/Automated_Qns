@@ -45,7 +45,36 @@ A Django web application for managing university question banks, reusable exam p
 
 ---
 
-## Local Setup
+## Universal Quick Start (Any OS)
+
+### 1. Clone the repository
+```bash
+git clone https://github.com/awromal/Automated_Qns.git
+cd Automated_Qns
+```
+
+### 2. Run the one-command launcher
+This automatically creates `.venv` (Python 3.12), installs all dependencies, creates `.env` (SQLite mode if missing), runs migrations, seeds all demo data (`seed_phase1`, `seed_phase2`, `seed_templates`, `seed_bulk_data`), and starts the server.
+
+- **macOS / Linux:**
+  ```bash
+  chmod +x start.sh
+  ./start.sh
+  ```
+- **Windows (Command Prompt / PowerShell / double-click):**
+  ```cmd
+  start.cmd
+  ```
+- **Custom port (optional):**
+  - macOS / Linux: `PORT=8002 ./start.sh`
+  - Windows CMD: `set PORT=8002 && start.cmd`
+
+### 3. Open in your browser
+Go to **`http://127.0.0.1:8001/`** (or whichever `PORT` you chose).
+
+> **Requirement:** Python 3.12+ installed and on your `PATH`. On Windows, `start.cmd` checks the `py -3.12` launcher first and falls back to `python`. On macOS/Linux, `start.sh` uses `uv` if available, or `python3.12` / `python3`.
+
+### Manual Setup (Optional)
 
 ```bash
 python3.12 -m venv .venv
