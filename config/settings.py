@@ -62,9 +62,9 @@ TEMPLATES = [
 WSGI_APPLICATION = "config.wsgi.application"
 ASGI_APPLICATION = "config.asgi.application"
 
-# Database configuration — MySQL is the target database per project specification.
-# Set DB_ENGINE=sqlite in .env only when running locally without MySQL installed.
-DB_ENGINE = os.environ.get("DB_ENGINE", "mysql").lower()
+# Database configuration — defaults to SQLite so the app works immediately out of the box.
+# Set DB_ENGINE=mysql in .env when connecting to MySQL Server or XAMPP.
+DB_ENGINE = os.environ.get("DB_ENGINE", "sqlite").lower()
 if DB_ENGINE == "sqlite":
     DATABASES = {
         "default": {
